@@ -10,10 +10,9 @@
 <header class="topbar">
   <!-- 標題是回首頁的連結：站體拆成多頁後需要一條回頭路 -->
   <h1><a href="/">stock-analysis</a></h1>
-  <!-- 與首頁同一組按鈕：表單在 /account/，next 記下這一頁 → 登入成功跳回工具頁 -->
+  <!-- 與首頁同一組按鈕（只兩顆）：表單在 /account/，next 記下這一頁 → 登入成功跳回工具頁 -->
   <div class="row" id="auth-guest">
     <a class="btn" href="/account/?tab=signin&amp;next=%2Fstock-analysis%2F">Sign in</a>
-    <a class="btn" href="/account/?tab=recover&amp;next=%2Fstock-analysis%2F">Forgot password</a>
     <a class="btn" href="/account/?tab=signup&amp;next=%2Fstock-analysis%2F">Sign up</a>
   </div>
   <div class="row" id="auth-user" hidden>

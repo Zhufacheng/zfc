@@ -530,4 +530,24 @@ Supabase 官方 guide 三頁（`/docs/guides/auth`、`/docs/guides/auth/password
 
 **未驗的一條**：三頁的渲染、按鈕跳頁、登入後跳回哪一頁，本機沒有圖形瀏覽器，全由他的瀏覽器定案。
 
+### 13.3 第三次糾正：忘記密碼是**表單裡**那顆，不是頁面右上角（2026-11-30）
+
+使用者原話：「**我的意思是 forget password 做到 sign in 用戶打 password 下面的 sign in button 的右邊**」。
+
+**「Sign in 旁邊」指的是哪一顆**：助手兩次理解成**頁面層**（首頁／工具頁右上角 Sign in 連結的旁邊）。他要的是**表單層**——登入表單裡填完密碼後那顆 `Sign in` **送出鈕**的右邊。第三輪才對上。
+
+三項定案：
+
+1. **忘記密碼放進登入表單**：`account/index.html` 的 `#form-login` 內、`.row` 裡送出鈕之後，加一顆 `id="btn-recover"`。
+2. **分頁列拿掉第三格**（他選「拿掉第三格（推薦）」）：`#tabs` 只剩 **Sign in／Sign up**，表單只剩登入、註冊、忘記密碼、設新密碼四張面板（`panel-recover` 仍在，由表單內那顆切過去）。
+3. **首頁與工具頁右上角只剩兩顆**：`Sign in`／`Sign up`，`Forgot password` 連結拿掉。
+
+**JS 零改**：`js/account.js` 的分頁接線用 `document.querySelectorAll(".tab")` 找按鈕，表單裡那顆照舊掛 `class="tab" data-panel="panel-recover"` 就自動可用——切面板、`aria-selected`、`#msg` 清空全部沿用，不必新增分頁邏輯。
+
+**連動 CSS 一條**：`.row .tab { border-radius: 6px; padding: .45rem 1rem; }`。那顆按鈕借 `.tab` 的**接線**，不借 `.tab` 的**外觀**（膠囊 `border-radius:999px`），否則同一排會一顆方形一顆圓形。
+
+**測試**：`tests/account-dom.test.js` 新增兩條（分頁列只剩兩格且 `btn-recover` 位於送出鈕之後；點它切到 `panel-recover` 且那張表單送出真的打 `/auth/v1/recover`）、`tests/session-bar-dom.test.js` 的連結斷言由 3 顆改成 2 顆並加 `doesNotMatch(/tab=recover/)`。總數 **39 條全過**（前輪 37）。
+
+**踩過的測試假敗**：`#btn-recover` 同時是 HTML 節點與 `.tab` 節點，假 DOM parser 為它建了兩個物件，JS 藏的那顆測不到 → 改成同一 id 沿用既有節點。
+
 

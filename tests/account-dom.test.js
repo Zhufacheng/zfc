@@ -151,7 +151,7 @@ test("開場顯示登入那一格（登入排第一，直接開頁就能登）",
   assert.strictEqual(a.tabEls[0].getAttribute("aria-selected"), "true");
 });
 
-test("?tab= 選開場那一格（首頁那三顆按鈕就是靠它）", async function () {
+test("?tab= 選開場那一格（右上角連結與 ?tab=recover 都靠它）", async function () {
   const su = loadAccount({ search: "?tab=signup&next=%2F" });
   await su.flush();
   assert.deepStrictEqual(su.visiblePanels(), ["panel-signup"], "?tab=signup → 註冊表單");
@@ -172,6 +172,30 @@ test("分頁切換：點註冊只显示註冊", async function () {
   assert.deepStrictEqual(a.visiblePanels(), ["panel-signup"]);
   a.tabEls[0].dispatch("click");
   assert.deepStrictEqual(a.visiblePanels(), ["panel-login"]);
+});
+
+// 2026-11-30 使用者裁決：忘記密碼放進登入表單（Sign in 送出鈕右邊），分頁列只剩兩格
+test("分頁列只剩兩格；Forgot password 在登入表單的 Sign in 鈕右邊", function () {
+  const nav = (HTML.match(/<nav[^>]*class="tabs"[\s\S]*?<\/nav>/) || [""])[0];
+  assert.deepStrictEqual(nav.match(/data-panel="([^"]+)"/g),
+                         ['data-panel="panel-login"', 'data-panel="panel-signup"'],
+                         "分頁列只剩 Sign in／Sign up");
+  const form = (HTML.match(/<form id="form-login"[\s\S]*?<\/form>/) || [""])[0];
+  assert.match(form, /<button type="submit">Sign in<\/button>[\s\S]*id="btn-recover"/,
+               "Forgot password 要排在送出鈕右邊（同一個 .row 內、送出鈕之後）");
+});
+
+test("點登入表單裡的 Forgot password：切到忘記密碼表單，且那張表單真的能用", async function () {
+  const a = loadAccount({});
+  await a.flush();
+  const btn = a.tabEls.filter(function (t) { return t.dataset.panel === "panel-recover"; })[0];
+  assert.ok(btn, "登入表單裡要有那顆 Forgot password（class=\"tab\" data-panel=\"panel-recover\"）");
+  btn.dispatch("click");
+  assert.deepStrictEqual(a.visiblePanels(), ["panel-recover"]);
+  a.els["form-recover"]._fields = [["email", "a@b.c"]];
+  a.els["form-recover"].dispatch("submit");
+  await a.flush();
+  assert.match(a.els["msg"].textContent, /reset link sent/i, "切過去後送出重置連結要真的打出去");
 });
 
 test("登入成功：寫入身分並跳回按下按鈕那一頁（?next=）", async function () {

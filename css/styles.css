@@ -47,6 +47,9 @@ h1 a { color: inherit; text-decoration: none; }  /* stock-analysis 那頁的標�
   font: inherit;
 }
 .tab[aria-selected="true"] { background: var(--fg); color: #fff; border-color: var(--fg); }
+/* 帳號頁登入表單裡的 Forgot password 也帶 class="tab"（才沿用得上分頁接線），
+   但它排在送出鈕右邊 → 外觀要與送出鈕一致，不能是分頁膠囊。 */
+.row .tab { border-radius: 6px; padding: .45rem 1rem; }
 
 label { display: block; margin-bottom: .75rem; font-size: .9rem; }
 input {
@@ -63,7 +66,7 @@ input {
 }
 input:focus { outline: 2px solid #7aa7ff; outline-offset: 1px; }
 
-/* .btn 給「連結長的按鈕」用（右上角那三顆是 <a>，不是 <button>，因為點了要換頁）
+/* .btn 給「連結長的按鈕」用（右上角那兩顆是 <a>，不是 <button>，因為點了要換頁）
    → 外觀必須跟真按鈕一樣，否則同一排會兩樣。 */
 button,
 .btn {

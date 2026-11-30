@@ -9,12 +9,12 @@ A stock analysis tool designed for long-term investors and value investors.
 純靜態、不跑後端，資料庫與登入用 Supabase（PostgreSQL ＋ GoTrue）。
 頁面上顯示的文字全英文（2026-11-30 定案）。
 
-**站體是三個頁面**（2026-11-30 定案，SPEC 13 與 13.2）：
+**站體是三個頁面**（2026-11-30 定案，SPEC 13、13.2、13.3）：
 
 | 頁面 | 位址 | 內容 |
 |---|---|---|
-| 首頁 | `https://zhufacheng.com/` | 標題、stock-analysis 入口、右上角 **Sign in／Forgot password／Sign up**（**只有按鈕，沒有表單**） |
-| 帳號頁 | `https://zhufacheng.com/account/` | 全站唯一的登入／註冊／忘記密碼（三個分頁＋表單＋登入後狀態列） |
+| 首頁 | `https://zhufacheng.com/` | 標題、stock-analysis 入口、右上角 **Sign in／Sign up**（**只有按鈕，沒有表單**） |
+| 帳號頁 | `https://zhufacheng.com/account/` | 全站唯一的登入／註冊／忘記密碼。分頁列只有 **Sign in／Sign up** 兩格；**忘記密碼是登入表單裡 `Sign in` 送出鈕右邊那顆**（2026-11-30 使用者裁決） |
 | 工具頁 | `https://zhufacheng.com/stock-analysis/` | 工具本體（分析內容 U1～U4 挂這裡，尚未动工）＋同一組右上角按鈕 |
 
 首頁與工具頁的按鈕是**連到帳號頁的連結**，連結上帶 `?tab=`（開哪一格）與 `?next=`（從哪一頁來）。帳號頁登入成功就 `location.replace(next)` **跳回按下按鈕那一頁**——將自有第二個工具時同一套照用。`?next=` 只認站內絕對路徑（`//evil.com` 會被退回首頁，擋開放式跳轉）。
@@ -26,13 +26,13 @@ A stock analysis tool designed for long-term investors and value investors.
 | 檔 | 角色 |
 |---|---|
 | `index.html`（首頁）、`stock-analysis/index.html`（工具頁） | 兩頁的右上角行為相同 → 共用同一支接線 `js/session-bar.js`；兩頁都**沒有表單** |
-| `account/index.html`＋`js/account.js` | **帳號頁**：三個分頁、註冊／登入／登出／忘記密碼／設新密碼、`?tab=` 與 `?next=` |
-| `css/styles.css` | 全站樣式。`button, .btn` 同一套外觀（右上角那三顆是 `<a>`，因為點了要換頁） |
+| `account/index.html`＋`js/account.js` | **帳號頁**：分頁列兩格（Sign in／Sign up）＋登入表單裡的忘記密碼、註冊／登入／登出／設新密碼、`?tab=` 與 `?next=` |
+| `css/styles.css` | 全站樣式。`button, .btn` 同一套外觀（右上角那兩顆是 `<a>`，因為點了要換頁） |
 | `js/auth-api.js` | 呼叫層：只用 `fetch` 打 GoTrue（`/auth/v1/*`），零依賴、零 build。三頁共用同一份 |
 | `config.js` | 前端設定。Supabase 的**公開 key** 寫在這裡 —— 它會進 git、會被路人看到，這是設計（安全靠 Postgres 的 RLS） |
 | `tests/*.test.js` | `auth-api.test.js`（邏輯層）、`account-dom.test.js`（帳號頁假 DOM）、`session-bar-dom.test.js`（首頁＋工具頁假 DOM） |
 
-靜態檔路徑全寫成**根絕對**（`/css/styles.css`、`/js/app.js`）：工具頁在子目錄，相對路徑會指到 `/stock-analysis/css/` 而 404。
+靜態檔路徑全寫成**根絕對**（`/css/styles.css`、`/js/session-bar.js`）：工具頁在子目錄，相對路徑會指到 `/stock-analysis/css/` 而 404。
 
 ### 測試
 

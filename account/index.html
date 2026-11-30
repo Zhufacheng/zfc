@@ -19,11 +19,11 @@
   </div>
 </section>
 
-<!-- 三個分頁：Sign in 排第一，直接開本頁就是登入表單（?tab= 會選到對應那一格） -->
+<!-- 兩個分頁：Sign in 排第一，直接開本頁就是登入表單（?tab= 會選到對應那一格）。
+     忘記密碼不在分頁列——它是登入表單裡 Sign in 鈕右邊那顆（2026-11-30 使用者裁決）。 -->
 <nav id="tabs" class="tabs">
   <button type="button" class="tab" data-panel="panel-login">Sign in</button>
   <button type="button" class="tab" data-panel="panel-signup">Sign up</button>
-  <button type="button" class="tab" data-panel="panel-recover">Forgot password</button>
 </nav>
 
 <section id="panel-login" class="card panel">
@@ -37,6 +37,8 @@
     </label>
     <div class="row">
       <button type="submit">Sign in</button>
+      <!-- 保留 class="tab" 與 data-panel：沿用 account.js 的分頁接線，切面板不必加新 JS -->
+      <button type="button" class="tab" id="btn-recover" data-panel="panel-recover">Forgot password</button>
     </div>
   </form>
 </section>

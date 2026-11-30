@@ -126,12 +126,12 @@ PAGES.forEach(function (page) {
     assert.doesNotMatch(p.html, /<section[^>]*id="panel-/, "這一頁不該有面板區塊");
   });
 
-  test(page.name + "：右上角三顆連結指向 /account/，並帶本頁當 next", function () {
+  test(page.name + "：右上角只有兩顆連結（Sign in／Sign up），都指向帳號頁並帶本頁當 next", function () {
     const hrefs = (loadPage(page, {}).html.match(/href="\/account\/[^"]*"/g) || []);
-    assert.strictEqual(hrefs.length, 3, "Sign in／Forgot password／Sign up 三顆連結");
+    assert.strictEqual(hrefs.length, 2, "右上角只留 Sign in／Sign up（忘記密碼挪進登入表單，2026-11-30 使用者裁決）");
     assert.match(hrefs.join("\n"), /tab=signin/, "要有 Sign in 那格");
-    assert.match(hrefs.join("\n"), /tab=recover/, "要有 Forgot password 那格（排 Sign in 旁邊）");
     assert.match(hrefs.join("\n"), /tab=signup/, "要有 Sign up 那格");
+    assert.doesNotMatch(hrefs.join("\n"), /tab=recover/, "右上角不該再有 Forgot password 連結");
     hrefs.forEach(function (h) { assert.ok(h.indexOf("next=" + page.next) > 0, "next 要指回本頁：" + h); });
   });
 
