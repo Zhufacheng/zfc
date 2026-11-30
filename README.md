@@ -29,7 +29,7 @@ node --test tests/*.test.js     # 不要用 `node --test tests/`，本機 node 2
 1. **Site URL**：`Authentication → URL Configuration` 的 Site URL 設成 `https://zhufacheng.com/`，否則重置信裡的連結會導向 Supabase 預設的 `http://localhost:3000`。實測注意：`GET /auth/v1/settings` 用**公開 key 讀不到 `site_url`**，只能從下一封信的連結驗。
 2. **託管**：Cloudflare Pages 的 Build 設定是 Framework preset **None**、Build command **留空**（repo 沒有 `package.json`）、Build output directory **`/`**。
 3. **SMTP：現用 Resend**（2026-11-30 換掉 Mailjet）。Host `smtp.resend.com`、Port **587**（要支援 STARTTLS 的 port，填 `465` 會寄不出去）、Username 固定 `resend`、Password＝Resend 的 API key、Sender `noreply@zhufacheng.com`。API key 是秘密，只填在 dashboard，不進 git。免費額度 **100 封/日、3,000 封/月**。DNS 現況（DoH 實查）：`resend._domainkey.zhufacheng.com` 的 **DKIM TXT 已加**；`zhufacheng.com` 的 **SPF TXT 與 `_dmarc` 還沒加** → 信容易落進垃圾夾。
-4. **Confirm email：開著**（註冊要收信驗證）。註冊時 GoTrue 回 user、沒有 token，前端據回應形狀分兩句（2026-11-30 定案，SPEC 12.1）：`user_metadata.sub` 有值＝新建帳號 → 「Signed up. Check your inbox to verify your email.」；`user_metadata` 是空物件＝**帳號已存在**（GoTrue 這支回 **200 ＋佔位回應，不回 422**）→ 「This email is already registered. Check your inbox to sign in.」。等使用者點信裡的連結回到頁面（URL 帶 `type=signup`）才算登入。
+4. **Confirm email：開著**（註冊要收信驗證）。註冊時 GoTrue 回 user、沒有 token，前端據回應形狀分兩句（2026-11-30 定案，SPEC 12.1）：`user_metadata.sub` 有值＝新建帳號 → 綠字「Signed up. Check your inbox to verify your email.」；`user_metadata` 是空物件＝**帳號已存在**（GoTrue 這支回 **200 ＋佔位回應，不回 422**）→ **紅字**「This email is already registered.」。已註冊那次 GoTrue 照樣寄一封「此 email 已註冊」通知信（前端關不掉，他選保持現況）。等使用者點信裡的連結回到頁面（URL 帶 `type=signup`）才算登入。
 
 ### 用戶管理
 

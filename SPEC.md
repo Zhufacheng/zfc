@@ -467,7 +467,10 @@ Supabase 官方 guide 三頁（`/docs/guides/auth`、`/docs/guides/auth/password
 
 判讀：**Confirm email 開著時，重複註冊一個已存在的帳號不走 422，而是回 200 ＋佔位回應**（GoTrue 這支寄的是「此 email 已註冊」通知信，不是驗證連結）。10.5 那條 422 是**Confirm email 還關著**時量的。前端原本只看「有沒有 `access_token`」，無 token 一律顯示「驗證信已寄出」→ 對已註冊的帳號是誤導，紅字那條在這組設定下**永遠走不到**。
 
-**定案（他選「分成兩句」）**：`js/app.js` 用 `user_metadata.sub` 有無分岔——有值＝真的新建帳號 → `Signed up. Check your inbox to verify your email.`；空物件＝帳號已存在 → `This email is already registered. Check your inbox to sign in.`。測試補一條佔位回應的fixture（並把原本「形狀是推的」那條 fixture 換成實測形狀），`app-dom.test.js` 從 23 條增至 24 條。
+**定案（两道）**：`js/app.js` 用 `user_metadata.sub` 有無分岔——有值＝真的新建帳號 → 綠字 `Signed up. Check your inbox to verify your email.`；空物件＝帳號已存在 → **紅字** `This email is already registered.`（他原話：「**如果已經注冊了就不要寄信了，直接用紅字顯示This email is already registered.就好**」）。422 那支（`user_already_exists`）與佔位回應**共用同一句話、同一支紅色**，`MESSAGES` 不再分兩條。
+
+**寄信那半他選「保持現況」**：已註冊時 GoTrue 那封「此 email 已註冊」通知信**照寄**，不設法抑制（前端只有公開 key，動不到寄信開關）。實測佐證它走的就是寄信那條路——佔位回應裡 `confirmation_sent_at` 填的是**當次呼叫的時刻**，且同一地址 57 秒內再按 `signup` 會回 **429 `over_email_send_rate_limit`**。若日後要真的不寄：關掉 dashboard 的 **Confirm email**（註冊即登入、完全不寄信，重複註冊改回 422，代碼已支援；代價是註冊時不驗信箱）。
+
 
 **未收掉的嫌疑**：這支分支那封「已註冊」通知信他照樣收不到。DNS 現況是 `resend._domainkey.zhufacheng.com` 的 DKIM TXT 已加，但 `zhufacheng.com` **沒有 SPF TXT**、`_dmarc.zhufacheng.com` 不存在 → 進垃圾夾機率高；Resend 免費額度 **100 封/日**全專案共用。200 不含送達回條，判準一律回到收件匣（含垃圾夾）。
 
