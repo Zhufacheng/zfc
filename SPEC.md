@@ -474,4 +474,29 @@ Supabase 官方 guide 三頁（`/docs/guides/auth`、`/docs/guides/auth/password
 
 **未收掉的嫌疑**：這支分支那封「已註冊」通知信他照樣收不到。DNS 現況是 `resend._domainkey.zhufacheng.com` 的 DKIM TXT 已加，但 `zhufacheng.com` **沒有 SPF TXT**、`_dmarc.zhufacheng.com` 不存在 → 進垃圾夾機率高；Resend 免費額度 **100 封/日**全專案共用。200 不含送達回條，判準一律回到收件匣（含垃圾夾）。
 
+## 13. 2026-11-30：站體拆成首頁（`/`）與工具頁（`/stock-analysis/`）
+
+使用者原話：「**我希望我打開zhufacheng.com看到的是一個首頁，然後有一個選項是stock-analysis點進去才是現在的頁面，并且我希望在首頁就可以用這一套登入注冊系統，右上角有一個sign in和sign up的按鈕可以登入**」
+
+三題拍板（他逐題答）：
+
+1. **app 要放哪裡**：他先答「**那這樣好了，請你把現在的頁面的stock-analysis改成zhufacheng，這樣看起來就是首頁了**」→ 助手把「同一頁用 `#stock-analysis` 兩層」與「拆兩頁」的網址差別講明後，他選「**拆成兩頁，app 搬到 /stock-analysis/**」。
+2. **右上角按鈕的行為**：「**就地展開表單**」——按 Sign in 就在首頁原地下展開 email／密碼，不跳頁、不彈窗；登後那塊換成 email ＋ Sign out。
+3. **首頁文字**：「**先只放入口與登入鈕**」→ 首頁**沒有介紹文案**，助手不自己編。
+
+**定案**：
+
+- `index.html`（根目錄）＝**首頁**：`<title>zhufacheng</title>`、`h1` 是 `zhufacheng`、一個 stock-analysis 入口連結、右上角 Sign in／Sign up。表單（`panel-signin`／`panel-signup`／`panel-reset`）開場全部收著，按按鈕才展開。
+- `stock-analysis/index.html`＝**工具頁**（原本那一頁整頁搬過去，內容不變）。靜態檔路徑全改成**根絕對**（`/css/styles.css`、`/config.js`、`/js/auth-api.js`、`/js/app.js`）——它在子目錄，相對路徑會指到 `/stock-analysis/css/` 而 404。
+- **登入狀態共用**：兩頁同在 `zhufacheng.com` 這個 origin，`localStorage` 鍵同為 `cfg.session_storage_key`（`stock.session.v1`）→ **首頁登入後點進工具頁不用再登一次**。這正是放棄子網域（`stock.zhufacheng.com`）那条方案的主因：`localStorage` 不跨子網域，首頁登入了进 app 還要再登一次，要跨得改 cookie。
+- **信回來的落點是首頁**：Supabase 的 Site URL 是 `https://zhufacheng.com/`（README 一次性設定第 1 條），所以 `type=signup` 與 `type=recovery` 的 fragment 由首頁接住 → 首頁**必須**有設密碼表單（`panel-reset`），否則點重置信回來會停在一張沒有表單的頁面。
+- **新增元素只有一顆**：工具頁的 `h1`（`stock-analysis`）改成回首頁 `/` 的連結——站體拆兩頁後需要一條回頭路。這顆他沒點名，要砍就把那層 `<a>` 拆掉。
+- **首頁沒有 Forgot password**（他這輪只點名 Sign in／Sign up）。要從首頁發重置信目前得進工具頁。
+
+**代碼與測試**：新增 `js/home.js`（首頁接線，與 `app.js` 同形、共用 `js/auth-api.js`）、`tests/home-dom.test.js`（9 條：開場只顯示入口與按鈕、按鈕展開且互斥、已登入顯示 email＋登出、登入成功/失敗、註冊兩條分岔、`type=signup`、`type=recovery`、跨頁共用 session 的鍵、首頁全英文且入口指向 `/stock-analysis/`）；`tests/app-dom.test.js` 的 HTML 路徑跟著改到新位置；`css/styles.css` 新增 `.topbar`（標題靠左、按鈕靠右、窄螢幕整列換行）與 `h1 a`（連結外觀維持純文字）。`node --test tests/*.test.js` → **33 條全過**（拆頁前 24 條）。
+
+**未驗的一條**：本機沒有圖形瀏覽器 → 首頁的渲染、按鈕展開、以及「首頁登入後工具頁也認得」這三件都要由他的瀏覽器定案。
+
+**已知連動**：GitHub Pages 那站托的是 repo 根目錄，所以它的位址跟着挪了一層——原本是 `zhufacheng.github.io/stock-analysis/`（工具頁），現在根目錄是首頁、工具頁在 `zhufacheng.github.io/stock-analysis/stock-analysis/`。Cloudflare Pages 那站（`zhufacheng.com`）不受影響。
+
 

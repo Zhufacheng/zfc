@@ -9,14 +9,19 @@ A stock analysis tool designed for long-term investors and value investors.
 純靜態、不跑後端，資料庫與登入用 Supabase（PostgreSQL ＋ GoTrue）。
 頁面上顯示的文字全英文（2026-11-30 定案）。
 
+**站體是兩頁**（2026-11-30 定案，SPEC 13）：`https://zhufacheng.com/` 是**首頁**（標題 `zhufacheng`、一個 stock-analysis 入口、右上角 Sign in／Sign up 就地展開表單），工具本體在 **`https://zhufacheng.com/stock-analysis/`**。兩頁同在一個 origin，共用 `localStorage` 裡那支 session（鍵 `stock.session.v1`）→ **首頁登入了，點進 stock-analysis 不用再登一次**。註冊驗證信與重置信的連結落在**根路徑**（Supabase 的 Site URL），所以接信的是首頁。
+
 ### 檔案
 
 | 檔 | 角色 |
 |---|---|
-| `index.html`、`css/styles.css`、`js/app.js` | 網頁層：註冊／登入／登出／忘記密碼／設新密碼 |
-| `js/auth-api.js` | 呼叫層：只用 `fetch` 打 GoTrue（`/auth/v1/*`），零依賴、零 build |
+| `index.html`、`css/styles.css`、`js/home.js` | **首頁**（`/`）：入口 ＋ 右上角登入鈕 ＋ 就地展開的表單 |
+| `stock-analysis/index.html`、`js/app.js` | **工具頁**（`/stock-analysis/`）：註冊／登入／登出／忘記密碼／設新密碼 |
+| `js/auth-api.js` | 呼叫層：只用 `fetch` 打 GoTrue（`/auth/v1/*`），零依賴、零 build。兩頁共用同一份 |
 | `config.js` | 前端設定。Supabase 的**公開 key** 寫在這裡 —— 它會進 git、會被路人看到，這是設計（安全靠 Postgres 的 RLS） |
-| `tests/*.test.js` | `auth-api.test.js`（邏輯層）、`app-dom.test.js`（假 DOM 的分頁／面板／訊息文字） |
+| `tests/*.test.js` | `auth-api.test.js`（邏輯層）、`app-dom.test.js`（工具頁假 DOM）、`home-dom.test.js`（首頁假 DOM） |
+
+靜態檔路徑全寫成**根絕對**（`/css/styles.css`、`/js/app.js`）：工具頁在子目錄，相對路徑會指到 `/stock-analysis/css/` 而 404。
 
 ### 測試
 

@@ -17,7 +17,8 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const REPO = path.resolve(__dirname, "..");
-const HTML = fs.readFileSync(path.join(REPO, "index.html"), "utf-8");
+// 2026-11-30：app 那頁搬到 /stock-analysis/，根目錄 index.html 是首頁（首頁的測試在 tests/home-dom.test.js）
+const HTML = fs.readFileSync(path.join(REPO, "stock-analysis", "index.html"), "utf-8");
 
 function readScript(rel) {
   return fs.readFileSync(path.join(REPO, rel), "utf-8");

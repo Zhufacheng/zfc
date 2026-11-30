@@ -3,32 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stock Analysis</title>
-<link rel="stylesheet" href="css/styles.css">
+<title>zhufacheng</title>
+<link rel="stylesheet" href="/css/styles.css">
 </head>
 <body>
-<header>
-  <h1>stock-analysis</h1>
-</header>
-
-<!-- 登入後的狀態列：SPEC 10.1 的「確認自己是誰」＋顯示名稱（SPEC 10.7） -->
-<section id="whoami" class="card" hidden>
-  <p id="who-text">Loading…</p>
-  <div class="row">
+<header class="topbar">
+  <h1>zhufacheng</h1>
+  <!-- 右上角：未登入是兩顆按鈕；已登入整塊換成 email ＋ Sign out -->
+  <div class="row" id="auth-guest">
+    <button type="button" id="btn-signin">Sign in</button>
+    <button type="button" id="btn-signup">Sign up</button>
+  </div>
+  <div class="row" id="auth-user" hidden>
+    <span id="who-text">Loading…</span>
     <button type="button" id="btn-logout">Sign out</button>
   </div>
-</section>
+</header>
 
-<!-- 未登入時看到的三個分頁（登入排第一，進頁面就是登入表單） -->
-<nav id="tabs" class="tabs">
-  <button type="button" class="tab" data-panel="panel-login">Sign in</button>
-  <button type="button" class="tab" data-panel="panel-signup">Sign up</button>
-  <button type="button" class="tab" data-panel="panel-recover">Forgot password</button>
+<nav class="card">
+  <a class="entry" href="/stock-analysis/">stock-analysis</a>
 </nav>
 
-<section id="panel-login" class="card panel">
+<!-- 按右上角按鈕才展開；表單不在開場攤著 -->
+<section id="panel-signin" class="card panel" hidden>
   <h2>Sign in</h2>
-  <form id="form-login" novalidate>
+  <form id="form-signin" novalidate>
     <label>Email
       <input type="email" name="email" autocomplete="username" required>
     </label>
@@ -60,20 +59,7 @@
   </form>
 </section>
 
-<section id="panel-recover" class="card panel" hidden>
-  <h2>Forgot password</h2>
-  <form id="form-recover" novalidate>
-    <label>Email
-      <input type="email" name="email" autocomplete="username" required>
-    </label>
-    <div class="row">
-      <button type="submit">Send reset link</button>
-    </div>
-    <p class="hint">The link in the email brings you back to this page.</p>
-  </form>
-</section>
-
-<!-- 點信回來（URL 帶 type=recovery）時才出現 -->
+<!-- 註冊驗證信與重置信的連結都落在本站根路徑（Supabase 的 Site URL），所以接信的是這一頁 -->
 <section id="panel-reset" class="card panel" hidden>
   <h2>Set a new password</h2>
   <form id="form-reset" novalidate>
@@ -89,9 +75,9 @@
 <p id="msg" class="msg" role="status" aria-live="polite"></p>
 <noscript><p class="msg">This page needs JavaScript (to reach Supabase).</p></noscript>
 
-<script src="config.js"></script>
-<script src="config.local.js"></script>
-<script src="js/auth-api.js"></script>
-<script src="js/app.js"></script>
+<script src="/config.js"></script>
+<script src="/config.local.js"></script>
+<script src="/js/auth-api.js"></script>
+<script src="/js/home.js"></script>
 </body>
 </html>

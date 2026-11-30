@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock Analysis</title>
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<header>
+  <!-- 標題是回首頁的連結：站體拆成兩頁後需要一條回頭路 -->
+  <h1><a href="/">stock-analysis</a></h1>
+</header>
+
+<!-- 登入後的狀態列：SPEC 10.1 的「確認自己是誰」＋顯示名稱（SPEC 10.7） -->
+<section id="whoami" class="card" hidden>
+  <p id="who-text">Loading…</p>
+  <div class="row">
+    <button type="button" id="btn-logout">Sign out</button>
+  </div>
+</section>
+
+<!-- 未登入時看到的三個分頁（登入排第一，進頁面就是登入表單） -->
+<nav id="tabs" class="tabs">
+  <button type="button" class="tab" data-panel="panel-login">Sign in</button>
+  <button type="button" class="tab" data-panel="panel-signup">Sign up</button>
+  <button type="button" class="tab" data-panel="panel-recover">Forgot password</button>
+</nav>
+
+<section id="panel-login" class="card panel">
+  <h2>Sign in</h2>
+  <form id="form-login" novalidate>
+    <label>Email
+      <input type="email" name="email" autocomplete="username" required>
+    </label>
+    <label>Password
+      <input type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <div class="row">
+      <button type="submit">Sign in</button>
+    </div>
+  </form>
+</section>
+
+<section id="panel-signup" class="card panel" hidden>
+  <h2>Sign up</h2>
+  <form id="form-signup" novalidate>
+    <label>Email
+      <input type="email" name="email" autocomplete="username" required>
+    </label>
+    <label>Password
+      <input type="password" name="password" autocomplete="new-password" required>
+    </label>
+    <label>Confirm password
+      <input type="password" name="confirm_password" autocomplete="new-password" required>
+    </label>
+    <p class="hint" id="pw-hint"></p>
+    <div class="row">
+      <button type="submit">Create account</button>
+    </div>
+  </form>
+</section>
+
+<section id="panel-recover" class="card panel" hidden>
+  <h2>Forgot password</h2>
+  <form id="form-recover" novalidate>
+    <label>Email
+      <input type="email" name="email" autocomplete="username" required>
+    </label>
+    <div class="row">
+      <button type="submit">Send reset link</button>
+    </div>
+    <p class="hint">The link in the email brings you back to this page.</p>
+  </form>
+</section>
+
+<!-- 點信回來（URL 帶 type=recovery）時才出現 -->
+<section id="panel-reset" class="card panel" hidden>
+  <h2>Set a new password</h2>
+  <form id="form-reset" novalidate>
+    <label>New password
+      <input type="password" name="password" autocomplete="new-password" required>
+    </label>
+    <div class="row">
+      <button type="submit">Apply new password</button>
+    </div>
+  </form>
+</section>
+
+<p id="msg" class="msg" role="status" aria-live="polite"></p>
+<noscript><p class="msg">This page needs JavaScript (to reach Supabase).</p></noscript>
+
+<!-- 路徑全用根絕對：本檔在 /stock-analysis/，相對路徑會指到 /stock-analysis/css/ 而 404 -->
+<script src="/config.js"></script>
+<script src="/config.local.js"></script>
+<script src="/js/auth-api.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>
