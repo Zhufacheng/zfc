@@ -259,7 +259,7 @@ test("Confirm email 開著：註冊回無 session → 提示驗證信、不算�
   app.els["form-signup"].dispatch("submit");
   await app.flush();
 
-  assert.match(app.els["msg"].textContent, /驗證信已寄到/, "要告訴使用者去收信");
+  assert.match(app.els["msg"].textContent, /verification email is on its way/i, "要告訴使用者去收信");
   const store = app.sandbox.localStorage._store;
   assert.strictEqual(store["stock.session.v1"], undefined, "沒有 token 就不該寫登入身分");
   const pending = JSON.parse(store["stock.pendingProfile.v1"]);
@@ -287,3 +287,39 @@ test("點註冊驗證信回來（type=signup）：存 token、補寫顯示名稱
   assert.match(store["stock.session.v1"], /NEWTOK/, "信裡的 token 要存下來");
   assert.match(app.els["who-text"].textContent, /小美/);
 });
+
+// ── 2026-11-30 使用者裁決：頁面顯示的文字全英文，且不要「台股分析工具 · 帳號層（註冊／登入）」
+//    那一行開發者資訊。鎖定兩件事：靜態 HTML 不含中文字、app.js 產出的字串也不含中文字。
+//    註解是中文不算（他看的是頁面，不是原始碼）；mock 回的顯示名稱（小美）是使用者資料，也不算。
+const CJK = /[\u4e00-\u9fff\u3400-\u4dbf]/;
+
+test("index.html 全英文，且頁首那行說明已刪（不要加回來）", function () {
+  const visible = HTML.replace(/<!--[\s\S]*?-->/g, "");  // HTML 註解是中文註解，不顯示在頁面上
+  assert.match(HTML, /<html lang="en">/, "lang 要跟著改成 en");
+  assert.doesNotMatch(visible, CJK, "頁面上還有中文文字");
+  assert.doesNotMatch(HTML, /class="sub"/, "頁首的 .sub 說明行已刪");
+  assert.doesNotMatch(HTML, /帳號層|註冊／登入/, "頁首不要留「帳號層（註冊／登入）」這類開發者資訊");
+});
+
+test("app.js 顯示在頁面上的訊息全英文", async function () {
+  const routes = DEFAULT_ROUTES.map(function (r) {
+    return (r.method === "POST" && r.includes === "/auth/v1/token")
+      ? { method: "POST", includes: "/auth/v1/token", status: 200,
+          body: JSON.stringify({ access_token: "A", refresh_token: "R", expires_in: 3600 }) }
+      : r;
+  });
+  const app = loadApp({ routes: routes });
+  await app.flush();
+  assert.doesNotMatch(app.els["pw-hint"].textContent, CJK, "密碼提示含中文：" + app.els["pw-hint"].textContent);
+
+  app.els["form-login"]._fields = [["email", "a@b.c"], ["password", "Passw0rd!"]];
+  app.els["form-login"].dispatch("submit");
+  await app.flush();
+  assert.doesNotMatch(app.els["msg"].textContent, CJK, "登入訊息含中文：" + app.els["msg"].textContent);
+  assert.match(app.els["who-text"].textContent, /^Hello, /, "狀態列開頭文案要是英文");
+
+  app.els["btn-logout"].dispatch("click");
+  await app.flush();
+  assert.doesNotMatch(app.els["msg"].textContent, CJK, "登出訊息含中文：" + app.els["msg"].textContent);
+});
+

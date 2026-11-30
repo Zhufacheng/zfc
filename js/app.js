@@ -1,5 +1,6 @@
 /* js/app.js —— 頁面接线（DOM）。核心邏輯在 js/auth-api.js（可用 node --test 測）。
-   本檔無依賴、無 build；渲染結果只能由使用者的瀏覽器驗證（本機沒有圖形瀏覽器）。 */
+   本檔無依賴、無 build；渲染結果只能由使用者的瀏覽器驗證（本機沒有圖形瀏覽器）。
+   使用者看到的字串全英文（2026-11-30 定案，含錯誤訊息）；註解維持中文。 */
 (function () {
   "use strict";
 
@@ -11,16 +12,16 @@
 
   // Supabase 回的是 error_code（實測欄位名），這裡翻成使用者看得懂的一句話
   const MESSAGES = {
-    user_already_exists: "這個 email 已註冊，直接登入即可。",
-    weak_password: "密碼太短，至少要 " + cfg.min_password_length + " 碼。",
-    invalid_credentials: "帳號或密碼不對（或這帳號不存在）。",
-    email_not_confirmed: "這帳號還沒完成 email 確認。",
-    session_not_found: "登出過了，這組登入身分已失效。",
-    refresh_token_not_found: "登入狀態已失效，請重新登入。",
-    network_error: "連不到 Supabase（網路或網址設定）。"
+    user_already_exists: "This email is already registered. Just sign in.",
+    weak_password: "Password must be at least " + cfg.min_password_length + " characters.",
+    invalid_credentials: "Wrong email or password.",
+    email_not_confirmed: "This email is not confirmed yet.",
+    session_not_found: "You already signed out. This sign-in is no longer valid.",
+    refresh_token_not_found: "Session expired. Please sign in again.",
+    network_error: "Cannot reach Supabase (network, or the URL in config.js)."
   };
   function failText(r) {
-    return MESSAGES[r.error_code] || (r.msg ? r.msg : "失敗（HTTP " + r.status + "）");
+    return MESSAGES[r.error_code] || (r.msg ? r.msg : "Failed (HTTP " + r.status + ")");
   }
   function msg(text, kind) {
     const el = $("msg");
@@ -65,15 +66,15 @@
   }
 
   function showWho(session) {
-    $("who-text").textContent = "讀取中…";
+    $("who-text").textContent = "Loading…";
     setSignedIn(true);
     return client.whoami(session.access_token).then(function (r) {
       if (!r.ok) { clearSession(); setSignedIn(false); msg(failText(r), "err"); return; }
       const user = r.data;
       return client.fetchProfile(session.access_token, user.id).then(function (p) {
         const name = (p.ok && p.displayName) ? p.displayName : null;
-        if (name) $("who-text").textContent = "你好，" + name + "（" + user.email + "）";
-        else $("who-text").textContent = user.email + "（顯示名稱尚未寫入，請先跑 sql/profile.sql）";
+        if (name) $("who-text").textContent = "Hello, " + name + " (" + user.email + ")";
+        else $("who-text").textContent = user.email + " (display name not saved yet — run sql/profile.sql)";
       });
     });
   }
@@ -100,9 +101,9 @@
   $("form-signup").addEventListener("submit", function (ev) {
     ev.preventDefault();
     const v = formValues(ev.target);
-    if (!v.email || !v.password || !v.display_name) { msg("三個欄位都要填。", "err"); return; }
+    if (!v.email || !v.password || !v.display_name) { msg("Please fill in all three fields.", "err"); return; }
     if (v.password.length < cfg.min_password_length) { msg(MESSAGES.weak_password, "err"); return; }
-    msg("註冊中…");
+    msg("Signing up…");
     client.signup(v.email, v.password).then(function (r) {
       if (!r.ok) { msg(failText(r), "err"); return; }
       // GoTrue 的 signup 形狀有兩種：註冊即登入時是 {access_token…, user:{id}}；
@@ -111,15 +112,15 @@
       // Confirm email 開著時signup 回 user、沒有 access_token → 還不算登入（SPEC 10.8）
       if (!r.session) {
         savePending({ user_id: uid, email: v.email, display_name: v.display_name });
-        msg("註冊完成，驗證信已寄到 " + v.email + "。點信裡連結後才會登入並寫入顯示名稱。", "ok");
+        msg("Signed up. A verification email is on its way to " + v.email + " — open it to sign in and save your display name.", "ok");
         setSignedIn(false);
         return;
       }
       saveSession(r.session);
       return client.insertProfile(r.session.access_token, uid, v.display_name).then(function (pr) {
-        if (!pr.ok && pr.status === 404) msg("帳號建好了，但 profile 表不存在 —— 先在 dashboard 的 SQL Editor 跑 sql/profile.sql。", "err");
-        else if (!pr.ok) msg("帳號建好了，但顯示名稱寫入失敗：" + failText(pr), "err");
-        else msg("註冊完成，已登入。", "ok");
+        if (!pr.ok && pr.status === 404) msg("Account created, but the profile table is missing — run sql/profile.sql in the dashboard's SQL Editor.", "err");
+        else if (!pr.ok) msg("Account created, but the display name was not saved: " + failText(pr), "err");
+        else msg("Signed up and signed in.", "ok");
         return showWho(r.session);
       });
     });
@@ -128,11 +129,11 @@
   $("form-login").addEventListener("submit", function (ev) {
     ev.preventDefault();
     const v = formValues(ev.target);
-    msg("登入中…");
+    msg("Signing in…");
     client.login(v.email, v.password).then(function (r) {
       if (!r.ok) { msg(failText(r), "err"); return; }
       saveSession(r.session);
-      msg("登入成功。", "ok");
+      msg("Signed in.", "ok");
       showWho(r.session);
     });
   });
@@ -142,19 +143,19 @@
     const s = loadSession();
     clearSession();
     setSignedIn(false);
-    if (!s) { msg("目前沒登入。", "ok"); return; }
-    msg("登出中…");
+    if (!s) { msg("You are not signed in.", "ok"); return; }
+    msg("Signing out…");
     client.logout(s.access_token).then(function (r) {
-      msg(r.ok ? "已登出。" : "已清掉本機登入狀態（伺服器端：" + failText(r) + "）", r.ok ? "ok" : "err");
+      msg(r.ok ? "Signed out." : "Cleared the local sign-in (server side: " + failText(r) + ")", r.ok ? "ok" : "err");
     });
   });
 
   $("form-recover").addEventListener("submit", function (ev) {
     ev.preventDefault();
     const v = formValues(ev.target);
-    msg("寄出中…");
+    msg("Sending…");
     client.recover(v.email).then(function (r) {
-      msg(r.ok ? "已寄出重置連結（若這 email 有帳號）。信可能落在垃圾郵件夾。" : failText(r), r.ok ? "ok" : "err");
+      msg(r.ok ? "Reset link sent (if this email has an account). Check your spam folder." : failText(r), r.ok ? "ok" : "err");
     });
   });
 
@@ -184,7 +185,7 @@
 
   if (link && link.type === "recovery") {
     $("panel-reset").hidden = false;
-    msg("請設新密碼。", "ok");
+    msg("Please set a new password.", "ok");
     $("form-reset").addEventListener("submit", function (ev) {
       ev.preventDefault();
       const v = formValues(ev.target);
@@ -195,7 +196,7 @@
                     expires_at: Math.floor(Date.now() / 1000) + link.expires_in };
         saveSession(s);
         $("panel-reset").hidden = true;  // 套用成功後收掉設密碼表單，只留狀態列
-        msg("新密碼已套用。", "ok");
+        msg("New password applied.", "ok");
         showWho(s);
       });
     });
@@ -206,7 +207,7 @@
     const s = { access_token: link.access_token, refresh_token: link.refresh_token,
                 expires_at: Math.floor(Date.now() / 1000) + link.expires_in };
     saveSession(s);
-    msg("信箱已驗證。", "ok");
+    msg("Email verified.", "ok");
     client.whoami(s.access_token).then(function (r) {
       const pending = loadPending();
       const write = (pending && r.ok && pending.user_id === r.data.id)
@@ -216,7 +217,7 @@
     });
   }
 
-  $("pw-hint").textContent = "密碼至少 " + cfg.min_password_length + " 碼（實測：太短回 weak_password）。";
+  $("pw-hint").textContent = "At least " + cfg.min_password_length + " characters.";
   if (!link) selectTab(tabs[0]);  // 從信進來時內容只有對應面板，不要把任何分頁開出來
   // 從信進來（link）的分支自己會顯示狀態列，這裡不能再收尾成「未登入」畫面
   ensureSession().then(function (s) {
