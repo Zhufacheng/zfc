@@ -377,11 +377,31 @@ Supabase 官方 guide 三頁（`/docs/guides/auth`、`/docs/guides/auth/password
 
 1. **Supabase 交了信**：開起 Confirm email 後 `POST /auth/v1/signup` → **HTTP 200** 且回應帶 `confirmation_sent_at`（見 10.8 的形狀記錄）→ GoTrue 認為已委託寄件。
 2. **Mailjet 收了信**：SMTP `DATA` 回 **250 queued**（11.1.2），REST `GET /v3/REST/message` 查得到那幾筆。
-3. **Mailjet 一封信都沒送**：`GET /v3/REST/message?Desc=True` 六筆**全部 `Status=queued`、`AttemptCount=0`、無 `SoftStatus`**，最早那筆已掛 35 分鐘以上 → 不是排隊中的暫態，是**從未嘗試投遞**。他先前收到的重置信全部來自**內建 SMTP**，不是 Mailjet。
+3. **Mailjet 有投遞，是收件端拒收**（第一版判定「從未投遞」已收回，見下方修正）。
 
-判定：這形況是 Mailjet **免費帳號的 sandbox／未啟用**狀態——寄件人清單裡 `zhufacheng@yahoo.com` 是 `Status: Active`，但那只代表寄件人合法，**不代表帳號解鎖**；要驗證帳號的 email＋手機號碼才開始真送。旁證：`GET /v3/REST/destination/{id}` 回 **401 `Operation not allowed`**、`GET /v3.1/messages` 回 **404**（免費方案的 API 面受限，別拿這兩個當「查不到＝沒寄」的證據）。
+**修正（同日稍晚，逐筆對應收件人後）**：`GET /v3/REST/message` 的 7 筆（`Fields=` 指定欄位、資料鍵名是 **`Data`** 不是 `Messages`；`Sort=0` 會回 400 `Cannot sort on field 0`，要 `Sort=ID`）用 `ContactID` 對上 `GET /v3/REST/contact` 後：
 
-**尚未收掉的**：一封寄到帳號本人地址 `zhufacheng@yahoo.com`（主旨 `Mailjet self-address probe`）的測試信——收到代表 sandbox 只送本人地址；收不到代表帳號根本沒啟用。要使用者在 Mailjet 看 sandbox/驗證提示並在瀏覽器驗證 email＋手機，之後重測路人地址。
+| UTC（本地 +8h） | 狀態 | 收件人 | 大小 |
+|---|---|---|---|
+| 08:30:30 / 08:30:36 | `softbounced` | `zhufacheng@outlook.com` | 852 |
+| 08:35:17 | `softbounced` | `zhufacheng@outlook.com` | 943（＝11.1.2 本機那封 probe，`UUID 6d35e492-…` 對上 `DATA 250 queued as 6d35e492`） |
+| 08:41:53 | `queued` | `zhufacheng@outlook.com` | 1551（Auth 信的體積） |
+| **09:04:42** | `queued` | **`61548128+zhufacheng@users.noreply.github.com`** | **1578（＝他在瀏覽器的註冊驗證信）** |
+| 09:05:49 / 09:19:05 | `queued` | `zhufacheng@yahoo.com` / `zhufacheng@outlook.com` | 926 / 909 |
+
+- **收回的斷言**：「六筆全 `queued`、`AttemptCount=0` → Mailjet 從未嘗試投遞」。`softbounced` 出現即證明**有投遞、收件端回了臨時拒收（4xx）**；且 SMTP 提交的列 `Attempts`／`UsedIP`／`FromEmail`／`Subject` 全是 `null`（11.1.2 那條教訓），**不能**拿 `AttemptCount=0` 當證據。
+- **「我沒收到」的直接原因（本機查得，不用再問使用者）**：他瀏覽器註冊填的是 **GitHub 的 ghost 地址** `61548128+zhufacheng@users.noreply.github.com`。那封信 Mailjet 已接到（09:04:42Z，7 筆裡最大的一封），但要 GitHub 再轉一次才進他的信箱 → 在 Outlook 短時間看不到是正常。
+- **根因（DNS 實查，DoH）**：寄件人是 `zhufacheng@yahoo.com`，而 `yahoo.com` 的 SPF 是 `v=spf1 redirect=_spf.mail.yahoo.com`，展開＝`v=spf1 ip4:34.2.64.0/19 ptr:yahoo.com ptr:yahoo.net ?all` — **裡面沒有 Mailjet**（對照 `mailjet.com` 有 `include:spf.mailjet.com`）。`_dmarc.yahoo.com` 是 **`v=DMARC1; p=reject; pct=100`** → Mailjet 沒有被 yahoo.com 授權代表它寄信，寄到 `outlook.com`（SPF `include:spf2.outlook.com -all`）時按政策暫拒，正是軟退信的形態。**使用者改不了 `yahoo.com` 的 DNS**，這條是「無自己的域名」路線在 SMTP 上的必付代價（與 Resend 那條 550 同一類）。
+- 寄件人在 Mailjet 側是 `Status: Active`、`EmailType: "unknown"`、`IsDefaultSender: false`（`GET /v3/REST/sender`）→ 「寄件人合法」與「域名被授權」是兩件事。
+- **修法（下一步）**：寄件人換成**他能改 DNS 的域名**地址 → Mailjet `Senders and Domains` 新增該域名、把 Mailjet 給的 **SPF＋DKIM** 記進 DNS、驗證過後把 Supabase SMTP 的 Sender 改成 `noreply@該域名`，再從本機重驗送達。
+- **沙盒假設（未證實，且入口不明）**：左側選單與 Account Information 清單裡找不到 sandbox／手機驗證項，只有 `Senders and Domains` 與 `Setup SPF/DKIM authentication`。旁證：`GET /v3/REST/destination/{id}` **401 `Operation not allowed`**、`GET /v3.1/messages` **404**、`/v3/REST/senderdomain` 與 `sentstatistics` **`Unknown resource`** → 免費方案沒有能診斷投遞的 API 面。
+
+**修法與結果（同日，寄件人換成 `zhufacheng@outlook.com`）**：
+
+1. **換成功了，兩條都是本機證據**：`GET /v3/REST/sender` 出現第二筆 `zhufacheng@outlook.com` — `Status: Active`、`EmailType: "transactional"`（yahoo 那筆是 `"unknown"`）；本機打 `POST /auth/v1/recover`（`Zhufacheng@outlook.com`）→ **200**，且該筆訊息的 `SenderID` 已是新寄件人 → 證明 Supabase 的 Sender 格生效，不只是 Mailjet 側建好寄件人。
+2. **結果：使用者在 Outlook 收到了，但落在垃圾郵件夾**（原話「收到了 但是在垃圾郵箱裏」）。判讀：`outlook.com` 的 DMARC 是 **`p=none`** → 收件端不拒收（對比 `yahoo.com` 的 `p=reject` 直接軟退信）；但 `outlook.com` 的 SPF 是 `v=spf1 include:spf2.outlook.com -all`（**Mailjet 不在裡面**）→ SPF 不對齊，Mailjet 的 DKIM 簽在它自己的域名 → DMARC 無對齊 → **降權進垃圾夾**。教訓：**換到 `p=none` 的寄件信箱能換來送達，換不來收件匣**。
+3. **再修一條判讀**：`queued` **不是終態**——原本標 `queued` 的 08:41:53 那封，稍後自己變成 `softbounced`（Mailjet 會重試，失敗才改標）。而且這封使用者明明收到的信，在 Mailjet 裡**至今仍是 `queued`、`OpenedCount` 空** → Mailjet 對 SMTP 提交的信**不出現 `sent`**、不回報投遞 → **Mailjet 的狀態欄不能當送達判準，收件匣才是**。
+4. **上線判定**：可以開放註冊——信送得進去，用戶在垃圾夾也點得動連結，代价是註冊轉換率會掉。要從垃圾夾升到收件匣就是把 Mailjet 的 **SPF＋DKIM 記進自有域名**（`mailjet.com` 自己的 SPF 是 `include:spf.mailjet.com … -all`，說明這本來就是一條 DNS 記錄的事）。
 
 ### 11.2 驗收狀態
 
