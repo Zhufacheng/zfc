@@ -497,6 +497,6 @@ Supabase 官方 guide 三頁（`/docs/guides/auth`、`/docs/guides/auth/password
 
 **未驗的一條**：本機沒有圖形瀏覽器 → 首頁的渲染、按鈕展開、以及「首頁登入後工具頁也認得」這三件都要由他的瀏覽器定案。
 
-**已知連動**：GitHub Pages 那站托的是 repo 根目錄，所以它的位址跟着挪了一層——原本是 `zhufacheng.github.io/stock-analysis/`（工具頁），現在根目錄是首頁、工具頁在 `zhufacheng.github.io/stock-analysis/stock-analysis/`。Cloudflare Pages 那站（`zhufacheng.com`）不受影響。
+**已知連動**：GitHub Pages 那站托的是 repo 根目錄，所以它的位址跟着挪了一層——原本是 `zhufacheng.github.io/stock-analysis/`（工具頁），現在根目錄是首頁、工具頁在 `zhufacheng.github.io/stock-analysis/stock-analysis/`。已實查（push 後）：`…/stock-analysis/` 回 200 且 `<title>zhufacheng</title>`，`…/stock-analysis/stock-analysis/` 回 200 且 `<title>Stock Analysis</title>`。Cloudflare Pages 那站（`zhufacheng.com`）不受影響：`/` 是首頁、`/stock-analysis/` 是工具頁（實測雨邊內容與本機逐字相同；`/stock-analysis` 无尾斜線回 307 導到帶斜線；`/stock-analysis/css/styles.css` 是 **404**，印證了為什麼路徑必須根絕對）。
 
 
