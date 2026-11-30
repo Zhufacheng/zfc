@@ -291,7 +291,8 @@ test("Confirm email 開著：帳號已存在（佔位回應）→ 顯示已註�
   await app.flush();
 
   const text = app.els["msg"].textContent;
-  assert.match(text, /already registered/i, "佔位回應＝帳號已存在，要講已註冊");
+  assert.strictEqual(text, "This email is already registered.", "佔位回應＝帳號已存在，紅字那句話要照使用者定的文字");
+  assert.match(app.els["msg"].className, /\berr\b/, "已註冊要用紅字（.msg.err），不是綠色 ok");
   assert.doesNotMatch(text, /signed up/i, "不該再顯示「註冊完成／驗證信已寄出」那句");
   assert.strictEqual(app.sandbox.localStorage._store["stock.session.v1"], undefined, "佔位回應沒有 token，不算登入");
 });
