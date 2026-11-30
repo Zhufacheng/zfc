@@ -216,7 +216,7 @@ test("點信回來：只顯示設密碼面板；套用後收掉", async function
 
   assert.strictEqual(app.els["panel-reset"].hidden, true, "套用成功後設密碼面板要收掉（2026-11-27 使用者回報）");
   assert.strictEqual(app.els["whoami"].hidden, false, "套用後顯示登入狀態");
-  assert.match(app.els["who-text"].textContent, /小美/);
+  assert.strictEqual(app.els["who-text"].textContent, "a@b.c", "狀態列顯示 email（頁面不再顯示顯示名稱）");
   const put = app.calls.filter(function (c) { return c.method === "PUT" && c.url.indexOf("/auth/v1/user") >= 0; });
   assert.strictEqual(put.length, 1, "改密碼打 PUT /auth/v1/user");
 });
@@ -229,18 +229,18 @@ test("页面底部不再有 backend-note（那行字已删）", async function (
   assert.ok(app.calls.length >= 0); // 載入過程沒炸（引用不存在的 id 會在這裡噴出來）
 });
 
-test("Confirm email 關著（現況）：註冊回有 session → 註冊即登入並寫 profile", async function () {
+test("Confirm email 關著（現況）：註冊回有 session → 註冊即登入，頁面不再寫 profile", async function () {
   const app = loadApp({});
   await app.flush();
-  app.els["form-signup"]._fields = [["email", "a@b.c"], ["password", "Passw0rd!"], ["display_name", "小美"]];
+  app.els["form-signup"]._fields = [["email", "a@b.c"], ["password", "Passw0rd!"]];
   app.els["form-signup"].dispatch("submit");
   await app.flush();
 
   assert.match(app.sandbox.localStorage._store["stock.session.v1"], /"access_token":"A"/, "註冊即登入要存身分");
   const posted = app.calls.filter(function (c) { return c.method === "POST" && c.url.indexOf("/rest/v1/profile") >= 0; });
-  assert.strictEqual(posted.length, 1, "有 token 就立刻寫顯示名稱");
+  assert.strictEqual(posted.length, 0, "註冊頁沒有顯示名稱欄位 → 不該打 profile");
   assert.strictEqual(app.els["whoami"].hidden, false, "註冊後直接顯示登入狀態");
-  assert.strictEqual(app.sandbox.localStorage._store["stock.pendingProfile.v1"], undefined, "這一條路徑不該留暫存");
+  assert.strictEqual(app.els["who-text"].textContent, "a@b.c", "狀態列顯示 email");
 });
 
 // ── Confirm email 開著時的兩條路徑（SPEC 10.8）。signup 的回應形狀是推的、尚未實測，
@@ -255,25 +255,22 @@ test("Confirm email 開著：註冊回無 session → 提示驗證信、不算�
   const app = loadApp({ routes: routes });
   await app.flush();
   app.tabEls[1].dispatch("click");
-  app.els["form-signup"]._fields = [["email", "new@b.c"], ["password", "Passw0rd!"], ["display_name", "小明"]];
+  app.els["form-signup"]._fields = [["email", "new@b.c"], ["password", "Passw0rd!"]];
   app.els["form-signup"].dispatch("submit");
   await app.flush();
 
   assert.match(app.els["msg"].textContent, /verification email is on its way/i, "要告訴使用者去收信");
   const store = app.sandbox.localStorage._store;
   assert.strictEqual(store["stock.session.v1"], undefined, "沒有 token 就不該寫登入身分");
-  const pending = JSON.parse(store["stock.pendingProfile.v1"]);
-  assert.strictEqual(pending.display_name, "小明");
-  assert.strictEqual(pending.user_id, "u9", "user id 在整個回應的顶层（這一種形狀）");
+  assert.strictEqual(store["stock.pendingProfile.v1"], undefined, "沒有顯示名稱要暫存 → 這一條路徑不寫 localStorage");
   assert.deepStrictEqual(app.visiblePanels(), ["panel-signup"], "註冊後留在他剛用的註冊分頁（訊息顯示在下方），不要跳頁");
   assert.deepStrictEqual(app.calls.filter(function (c) { return c.method === "POST" && c.url.indexOf("/rest/v1/profile") >= 0; }),
                          [], "無 token 時不該打 profile（寫不進去）");
 });
 
-test("點註冊驗證信回來（type=signup）：存 token、補寫顯示名稱、顯示登入狀態", async function () {
+test("點註冊驗證信回來（type=signup）：存 token、顯示登入狀態、不打 profile", async function () {
   const app = loadApp({
-    hash: "#access_token=NEWTOK&refresh_token=R9&expires_in=3600&type=signup",
-    storage: { "stock.pendingProfile.v1": JSON.stringify({ user_id: "u1", email: "a@b.c", display_name: "小美" }) }
+    hash: "#access_token=NEWTOK&refresh_token=R9&expires_in=3600&type=signup"
   });
   await app.flush();
 
@@ -281,11 +278,10 @@ test("點註冊驗證信回來（type=signup）：存 token、補寫顯示名稱
   assert.strictEqual(app.els["tabs"].hidden, true, "從信進來時不顯示分頁列");
   assert.deepStrictEqual(app.visiblePanels(), [], "從信進來時不該有任何分頁面板");
   const posted = app.calls.filter(function (c) { return c.method === "POST" && c.url.indexOf("/rest/v1/profile") >= 0; });
-  assert.strictEqual(posted.length, 1, "要用信裡那支 token 寫入暫存的顯示名稱");
+  assert.strictEqual(posted.length, 0, "頁面沒有顯示名稱 → 點驗證信回來不必補寫 profile");
   const store = app.sandbox.localStorage._store;
-  assert.strictEqual(store["stock.pendingProfile.v1"], undefined, "寫完要清掉暫存");
   assert.match(store["stock.session.v1"], /NEWTOK/, "信裡的 token 要存下來");
-  assert.match(app.els["who-text"].textContent, /小美/);
+  assert.strictEqual(app.els["who-text"].textContent, "a@b.c", "狀態列顯示 email（頁面不再顯示顯示名稱）");
 });
 
 // ── 2026-11-30 使用者裁決：頁面顯示的文字全英文，且不要「台股分析工具 · 帳號層（註冊／登入）」
@@ -316,10 +312,18 @@ test("app.js 顯示在頁面上的訊息全英文", async function () {
   app.els["form-login"].dispatch("submit");
   await app.flush();
   assert.doesNotMatch(app.els["msg"].textContent, CJK, "登入訊息含中文：" + app.els["msg"].textContent);
-  assert.match(app.els["who-text"].textContent, /^Hello, /, "狀態列開頭文案要是英文");
+  assert.strictEqual(app.els["who-text"].textContent, "a@b.c", "狀態列顯示 email（英文）");
 
   app.els["btn-logout"].dispatch("click");
   await app.flush();
   assert.doesNotMatch(app.els["msg"].textContent, CJK, "登出訊息含中文：" + app.els["msg"].textContent);
+});
+
+// ── 2026-11-30 使用者裁決：「你的注冊頁面的Display name沒什麽用，刪掉，不需要這個欄位」
+test("註冊頁只剩 Email 與 Password（顯示名稱欄位已刪）", function () {
+  const signup = HTML.slice(HTML.indexOf('id="panel-signup"'), HTML.indexOf('id="panel-recover"'));
+  assert.doesNotMatch(signup, /name="display_name"/, "註冊頁不該再有顯示名稱欄位");
+  assert.strictEqual((signup.match(/<label>/g) || []).length, 2, "註冊頁只留 Email 與 Password 兩個欄位");
+  assert.doesNotMatch(readScript("js/app.js"), /display_name/, "app.js 不該再讀 display_name");
 });
 

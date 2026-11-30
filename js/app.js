@@ -37,13 +37,8 @@
   function saveSession(s) { localStorage.setItem(cfg.session_storage_key, JSON.stringify(s)); }
   function clearSession() { localStorage.removeItem(cfg.session_storage_key); }
 
-  // Confirm email 開著時，註冊沒有 token → 顯示名稱暫存這裡，點驗證連結回來才寫 profile
-  function loadPending() {
-    try { return JSON.parse(localStorage.getItem(cfg.pending_profile_key) || "null"); }
-    catch (e) { return null; }
-  }
-  function savePending(p) { localStorage.setItem(cfg.pending_profile_key, JSON.stringify(p)); }
-  function clearPending() { localStorage.removeItem(cfg.pending_profile_key); }
+  // Confirm email 開著時註冊不回 token；頁面沒有顯示名稱欄位（2026-11-30 使用者裁決），
+  // 所以這條路徑不需暫存東西，驗證信點回來直接顯示登入狀態即可。
 
   // access token 只有 3600 秒（實測）→ 過期就先刷新。refresh 會換新 refresh_token，必須寫回。
   function ensureSession() {
@@ -70,12 +65,7 @@
     setSignedIn(true);
     return client.whoami(session.access_token).then(function (r) {
       if (!r.ok) { clearSession(); setSignedIn(false); msg(failText(r), "err"); return; }
-      const user = r.data;
-      return client.fetchProfile(session.access_token, user.id).then(function (p) {
-        const name = (p.ok && p.displayName) ? p.displayName : null;
-        if (name) $("who-text").textContent = "Hello, " + name + " (" + user.email + ")";
-        else $("who-text").textContent = user.email + " (display name not saved yet — run sql/profile.sql)";
-      });
+      $("who-text").textContent = r.data.email;  // 頁面不顯示顯示名稱（2026-11-30 使用者裁決）
     });
   }
 
@@ -101,28 +91,22 @@
   $("form-signup").addEventListener("submit", function (ev) {
     ev.preventDefault();
     const v = formValues(ev.target);
-    if (!v.email || !v.password || !v.display_name) { msg("Please fill in all three fields.", "err"); return; }
+    if (!v.email || !v.password) { msg("Please fill in email and password.", "err"); return; }
     if (v.password.length < cfg.min_password_length) { msg(MESSAGES.weak_password, "err"); return; }
     msg("Signing up…");
     client.signup(v.email, v.password).then(function (r) {
       if (!r.ok) { msg(failText(r), "err"); return; }
       // GoTrue 的 signup 形狀有兩種：註冊即登入時是 {access_token…, user:{id}}；
-      // 需要收信驗證時只回 user 物件本身（**本專案尚未實測過這一種**，SPEC 10.8）→ 兩種都吃。
-      const uid = (r.data && (r.data.user ? r.data.user.id : r.data.id)) || null;
-      // Confirm email 開著時signup 回 user、沒有 access_token → 還不算登入（SPEC 10.8）
+      // 需要收信驗證時只回 user 物件本身（**本專案尚未實測過這一種**，SPEC 10.8）→ 靠 session 在不在分岔。
+      // Confirm email 開著時 signup 回 user、沒有 access_token → 還不算登入（SPEC 10.8）
       if (!r.session) {
-        savePending({ user_id: uid, email: v.email, display_name: v.display_name });
-        msg("Signed up. A verification email is on its way to " + v.email + " — open it to sign in and save your display name.", "ok");
+        msg("Signed up. A verification email is on its way to " + v.email + " — open it to sign in.", "ok");
         setSignedIn(false);
         return;
       }
       saveSession(r.session);
-      return client.insertProfile(r.session.access_token, uid, v.display_name).then(function (pr) {
-        if (!pr.ok && pr.status === 404) msg("Account created, but the profile table is missing — run sql/profile.sql in the dashboard's SQL Editor.", "err");
-        else if (!pr.ok) msg("Account created, but the display name was not saved: " + failText(pr), "err");
-        else msg("Signed up and signed in.", "ok");
-        return showWho(r.session);
-      });
+      msg("Signed up and signed in.", "ok");
+      return showWho(r.session);
     });
   });
 
@@ -202,19 +186,13 @@
     });
   }
 
-  // 點「註冊驗證信」回來：先存下信裡那支 token，補寫暫存的顯示名稱，再顯示登入狀態
+  // 點「註冊驗證信」回來：存下信裡那支 token，直接顯示登入狀態（頁面沒有顯示名稱要補寫）
   if (link && link.type === "signup") {
     const s = { access_token: link.access_token, refresh_token: link.refresh_token,
                 expires_at: Math.floor(Date.now() / 1000) + link.expires_in };
     saveSession(s);
     msg("Email verified.", "ok");
-    client.whoami(s.access_token).then(function (r) {
-      const pending = loadPending();
-      const write = (pending && r.ok && pending.user_id === r.data.id)
-        ? client.insertProfile(s.access_token, r.data.id, pending.display_name).then(clearPending)
-        : Promise.resolve();
-      return write.then(function () { return showWho(s); });
-    });
+    showWho(s);
   }
 
   $("pw-hint").textContent = "At least " + cfg.min_password_length + " characters.";
