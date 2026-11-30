@@ -91,8 +91,9 @@
   $("form-signup").addEventListener("submit", function (ev) {
     ev.preventDefault();
     const v = formValues(ev.target);
-    if (!v.email || !v.password) { msg("Please fill in email and password.", "err"); return; }
+    if (!v.email || !v.password || !v.confirm_password) { msg("Please fill in email, password and confirmation.", "err"); return; }
     if (v.password.length < cfg.min_password_length) { msg(MESSAGES.weak_password, "err"); return; }
+    if (v.confirm_password !== v.password) { msg("Passwords do not match.", "err"); return; }
     msg("Signing up…");
     client.signup(v.email, v.password).then(function (r) {
       if (!r.ok) { msg(failText(r), "err"); return; }

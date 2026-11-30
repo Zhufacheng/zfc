@@ -232,7 +232,7 @@ test("页面底部不再有 backend-note（那行字已删）", async function (
 test("Confirm email 關著（現況）：註冊回有 session → 註冊即登入，頁面不再寫 profile", async function () {
   const app = loadApp({});
   await app.flush();
-  app.els["form-signup"]._fields = [["email", "a@b.c"], ["password", "Passw0rd!"]];
+  app.els["form-signup"]._fields = [["email", "a@b.c"], ["password", "Passw0rd!"], ["confirm_password", "Passw0rd!"]];
   app.els["form-signup"].dispatch("submit");
   await app.flush();
 
@@ -255,7 +255,7 @@ test("Confirm email 開著：註冊回無 session → 提示驗證信、不算�
   const app = loadApp({ routes: routes });
   await app.flush();
   app.tabEls[1].dispatch("click");
-  app.els["form-signup"]._fields = [["email", "new@b.c"], ["password", "Passw0rd!"]];
+  app.els["form-signup"]._fields = [["email", "new@b.c"], ["password", "Passw0rd!"], ["confirm_password", "Passw0rd!"]];
   app.els["form-signup"].dispatch("submit");
   await app.flush();
 
@@ -320,10 +320,40 @@ test("app.js 顯示在頁面上的訊息全英文", async function () {
 });
 
 // ── 2026-11-30 使用者裁決：「你的注冊頁面的Display name沒什麽用，刪掉，不需要這個欄位」
-test("註冊頁只剩 Email 與 Password（顯示名稱欄位已刪）", function () {
+test("註冊頁是 Email／Password／Confirm password（顯示名稱已刪、確認密碼已加）", function () {
   const signup = HTML.slice(HTML.indexOf('id="panel-signup"'), HTML.indexOf('id="panel-recover"'));
   assert.doesNotMatch(signup, /name="display_name"/, "註冊頁不該再有顯示名稱欄位");
-  assert.strictEqual((signup.match(/<label>/g) || []).length, 2, "註冊頁只留 Email 與 Password 兩個欄位");
+  assert.deepStrictEqual(signup.match(/name="\w+"/g),
+                         ['name="email"', 'name="password"', 'name="confirm_password"'],
+                         "註冊頁欄位順序：Email → Password → Confirm password");
   assert.doesNotMatch(readScript("js/app.js"), /display_name/, "app.js 不該再讀 display_name");
+});
+
+// ── 2026-11-30 使用者裁決：「和password一致才可以注冊」→ 比對不過時不打網路、不存身分
+test("註冊：兩次密碼不一致 → 提示 do not match，不打 signup", async function () {
+  const app = loadApp({});
+  await app.flush();
+  app.tabEls[1].dispatch("click");
+  app.els["form-signup"]._fields = [["email", "a@b.c"], ["password", "Passw0rd!"], ["confirm_password", "Passw0rd?"]];
+  app.els["form-signup"].dispatch("submit");
+  await app.flush();
+
+  assert.match(app.els["msg"].textContent, /do not match/i, "要明講兩邊不一樣");
+  assert.deepStrictEqual(app.calls.filter(function (c) { return c.url.indexOf("/auth/v1/signup") >= 0; }),
+                         [], "比對不過就不該打網路");
+  assert.strictEqual(app.sandbox.localStorage._store["stock.session.v1"], undefined, "比對不過不該存登入身分");
+});
+
+test("註冊：確認密碼沒填 → 提示缺欄位，不打 signup", async function () {
+  const app = loadApp({});
+  await app.flush();
+  app.tabEls[1].dispatch("click");
+  app.els["form-signup"]._fields = [["email", "a@b.c"], ["password", "Passw0rd!"]];
+  app.els["form-signup"].dispatch("submit");
+  await app.flush();
+
+  assert.match(app.els["msg"].textContent, /fill in/i, "缺欄位要提示");
+  assert.deepStrictEqual(app.calls.filter(function (c) { return c.url.indexOf("/auth/v1/signup") >= 0; }),
+                         [], "缺欄位就不該打網路");
 });
 
