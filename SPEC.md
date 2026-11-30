@@ -232,7 +232,7 @@ Supabase 官方 guide 三頁（`/docs/guides/auth`、`/docs/guides/auth/password
 | `POST /auth/v1/logout`（Bearer） | **204**，**body 為空** | 登出成功判準是 204，不要去 parse JSON |
 | 登出後拿**舊 access token** 問 `/user` | **403** `session_not_found`「Session from session_id claim in JWT does not exist」 | 登出是**服务端真撤銷**，舊 access token 立刻作廢（不是只剩 1 小時殘命）。前端順序要對：**先清本地再打 `/logout`**，打完舊 token 就不能再用 |
 | 登出後用**舊 refresh_token** | **400** `refresh_token_not_found`「Invalid Refresh Token: Refresh Token Not Found」 | 登出把 refresh 一併作廢 → 終端層登出要連 refresh 一起清掉 |
-| `POST /auth/v1/signup` 同一 email 第二次 | **422** `user_already_exists`「User already registered」 | 註冊防撞的判定式＝HTTP 422 ＋ `error_code == "user_already_exists"`。前端要顯示「這帳號已註冊」 |
+| `POST /auth/v1/signup` 同一 email 第二次 | **422** `user_already_exists`「User already registered」 | 註冊防撞的判定式＝HTTP 422 ＋ `error_code == "user_already_exists"`。前端要顯示「這帳號已註冊」。**但 422 只在 Confirm email 關著時會出現**（2026-11-30 補測：開著時同一支改回 **200 ＋ 佔位回應**，見第 12 節） |
 | refresh 輪替（不登出連用三次） | 每次 refresh 都 **200**，且**每次都發一支新的 `refresh_token`**（`4uzocwkozstv` → `pgqv3462wryq` → `rbbkwr7f2zk3`）；**舊的那支在短窗口內仍回 200**，不是立刻失效 | refresh token 會輪替 → **客戶端必須把回傳的新 `refresh_token` 寫回儲存**，否則會一直用舊的（過 reuse 窗口就失效）。實測窗口內連用三次都成功，所以「舊的先別丟」比「先丢再說」安全 |
 
 **CORS（GitHub Pages 前端要跨網域打這支 API，2026-11-27 實測，`Origin: https://zhufacheng.github.io`）**
@@ -448,5 +448,27 @@ Supabase 官方 guide 三頁（`/docs/guides/auth`、`/docs/guides/auth/password
 
 **代價（要記）**：這台機器沒有圖形瀏覽器，終端層是助手唯一能自己跑的端對端管道，拆掉之後要重測 GoTrue 行為（token 生命期 3600 秒、refresh 每次輪替、logout 撤銷…）得用 `curl` 或 `node` 現寫。**Supabase 裡的 `profile` 表與它的 RLS policy 沒有動**，裡面的顯示名稱列還在；要清它在 dashboard 跑 `drop table public.profile;`。
 
-**現況檔案**：`index.html`、`css/styles.css`、`js/app.js`、`js/auth-api.js`、`config.js`、`config.local.example.js`、`tests/auth-api.test.js`＋`tests/app-dom.test.js`（`node --test tests/*.test.js` → 23 條全過）。用戶清單與刪除用戶仍然只在 dashboard（公開 key 打 `/auth/v1/admin/*` 實測 401 `no_authorization`）。
+**現況檔案**：`index.html`、`css/styles.css`、`js/app.js`、`js/auth-api.js`、`config.js`、`config.local.example.js`、`tests/auth-api.test.js`＋`tests/app-dom.test.js`（`node --test tests/*.test.js` → 24 條全過）。用戶清單與刪除用戶仍然只在 dashboard（公開 key 打 `/auth/v1/admin/*` 實測 401 `no_authorization`）。
+
+### 12.1 重複註冊的訊息分岔（同日晚些，使用者回報「登出再註冊還是顯示有寄一封信」）
+
+使用者先註冊、收到並點了驗證信、能登入，登出後**再按一次 Sign up**，頁面顯示 `Signed up. A verification email is on its way…`，**不是**預期的紅字 `This email is already registered. Just sign in.`，而且這次也收不到信。
+
+並列實測（公開 key 打本專案 GoTrue，`zhufacheng@yahoo.com` 連四次 ＋ 一個全新地址當對照組）：
+
+| `POST /auth/v1/signup` 回應 | 新建帳號（對照組） | 帳號已存在（他的 yahoo） |
+|---|---|---|
+| HTTP | 200 | 200（**不是 422**） |
+| `role` | `"authenticated"` | `""` 空字串 |
+| `user_metadata` | `{email, email_verified, phone_verified, sub}` | `{}` 空物件 |
+| `id` | 固定＝該列 id | 每次隨機（`f8ec…`→`2ec6…`→`1621…`→`28e9…`） |
+| `access_token` | 沒有 | 沒有 |
+| 其他 | — | `created_at == confirmation_sent_at`、`identities: []` |
+
+判讀：**Confirm email 開著時，重複註冊一個已存在的帳號不走 422，而是回 200 ＋佔位回應**（GoTrue 這支寄的是「此 email 已註冊」通知信，不是驗證連結）。10.5 那條 422 是**Confirm email 還關著**時量的。前端原本只看「有沒有 `access_token`」，無 token 一律顯示「驗證信已寄出」→ 對已註冊的帳號是誤導，紅字那條在這組設定下**永遠走不到**。
+
+**定案（他選「分成兩句」）**：`js/app.js` 用 `user_metadata.sub` 有無分岔——有值＝真的新建帳號 → `Signed up. Check your inbox to verify your email.`；空物件＝帳號已存在 → `This email is already registered. Check your inbox to sign in.`。測試補一條佔位回應的fixture（並把原本「形狀是推的」那條 fixture 換成實測形狀），`app-dom.test.js` 從 23 條增至 24 條。
+
+**未收掉的嫌疑**：這支分支那封「已註冊」通知信他照樣收不到。DNS 現況是 `resend._domainkey.zhufacheng.com` 的 DKIM TXT 已加，但 `zhufacheng.com` **沒有 SPF TXT**、`_dmarc.zhufacheng.com` 不存在 → 進垃圾夾機率高；Resend 免費額度 **100 封/日**全專案共用。200 不含送達回條，判準一律回到收件匣（含垃圾夾）。
+
 

@@ -13,6 +13,8 @@
   // Supabase 回的是 error_code（實測欄位名），這裡翻成使用者看得懂的一句話
   const MESSAGES = {
     user_already_exists: "This email is already registered. Just sign in.",
+    signup_sent: "Signed up. Check your inbox to verify your email.",
+    signup_existing: "This email is already registered. Check your inbox to sign in.",
     weak_password: "Password must be at least " + cfg.min_password_length + " characters.",
     invalid_credentials: "Wrong email or password.",
     email_not_confirmed: "This email is not confirmed yet.",
@@ -98,10 +100,12 @@
     client.signup(v.email, v.password).then(function (r) {
       if (!r.ok) { msg(failText(r), "err"); return; }
       // GoTrue 的 signup 形狀有兩種：註冊即登入時是 {access_token…, user:{id}}；
-      // 需要收信驗證時只回 user 物件本身（**本專案尚未實測過這一種**，SPEC 10.8）→ 靠 session 在不在分岔。
-      // Confirm email 開著時 signup 回 user、沒有 access_token → 還不算登入（SPEC 10.8）
+      // 需要收信驗證時只回 user 物件本身（頂層欄位，無 `user` 這一層）→ 靠 session 在不在分岔。
       if (!r.session) {
-        msg("Signed up. A verification email is on its way to " + v.email + " — open it to sign in.", "ok");
+        // 實測（2026-11-30）：Confirm email 開著時，「帳號已存在」不走 422，而是回 200 + 佔位回應
+        // （role 空字串、user_metadata 空物件、id 每次隨機）；真的新建帳號時 user_metadata.sub 有值。
+        const md = (r.data && r.data.user_metadata) || {};
+        msg(md.sub ? MESSAGES.signup_sent : MESSAGES.signup_existing, "ok");
         setSignedIn(false);
         return;
       }

@@ -241,13 +241,17 @@ test("Confirm email 關著（現況）：註冊回有 session → 註冊即登�
   assert.strictEqual(app.els["who-text"].textContent, "a@b.c", "狀態列顯示 email");
 });
 
-// ── Confirm email 開著時的兩條路徑（SPEC 10.8）。signup 的回應形狀是推的、尚未實測，
-//    所以這裡鎖的是「我們怎麼吃這一種形狀」，不是 GoTrue 的行為。
-test("Confirm email 開著：註冊回無 session → 提示驗證信、不算登入、先不寫 profile", async function () {
+// ── Confirm email 開著時的兩條路徑。回應形狀已於 2026-11-30 對本專案實測（SPEC 10.8）：
+//    新建帳號 → 頂層 user 形狀、user_metadata 有 sub；帳號已存在 → 佔位回應（role 空、user_metadata 空）。
+test("Confirm email 開著：新帳號註冊回無 session → 提示去收信、不算登入、先不寫 profile", async function () {
   const routes = DEFAULT_ROUTES.map(function (r) {
     return (r.method === "POST" && r.includes === "/auth/v1/signup")
       ? { method: "POST", includes: "/auth/v1/signup", status: 200,
-          body: JSON.stringify({ id: "u9", email: "new@b.c", email_confirmed_at: null }) }
+          body: JSON.stringify({
+            id: "u9", role: "authenticated", email: "new@b.c",
+            confirmation_sent_at: "2026-11-30T07:56:26.460Z", created_at: "2026-11-30T07:56:26.423Z",
+            user_metadata: { email: "new@b.c", email_verified: false, sub: "u9" }
+          }) }
       : r;
   });
   const app = loadApp({ routes: routes });
@@ -257,13 +261,39 @@ test("Confirm email 開著：註冊回無 session → 提示驗證信、不算�
   app.els["form-signup"].dispatch("submit");
   await app.flush();
 
-  assert.match(app.els["msg"].textContent, /verification email is on its way/i, "要告訴使用者去收信");
+  assert.match(app.els["msg"].textContent, /signed up/i, "新帳號要講「註冊完成」");
+  assert.match(app.els["msg"].textContent, /check your inbox/i, "要告訴使用者去收信");
   const store = app.sandbox.localStorage._store;
   assert.strictEqual(store["stock.session.v1"], undefined, "沒有 token 就不該寫登入身分");
   assert.strictEqual(store["stock.pendingProfile.v1"], undefined, "沒有顯示名稱要暫存 → 這一條路徑不寫 localStorage");
   assert.deepStrictEqual(app.visiblePanels(), ["panel-signup"], "註冊後留在他剛用的註冊分頁（訊息顯示在下方），不要跳頁");
   assert.deepStrictEqual(app.calls.filter(function (c) { return c.method === "POST" && c.url.indexOf("/rest/v1/profile") >= 0; }),
                          [], "無 token 時不該打 profile（寫不進去）");
+});
+
+// 實測：Confirm email 開著時，已存在的帳號重複註冊不回 422，回 200 + 佔位回應（2026-11-30）
+test("Confirm email 開著：帳號已存在（佔位回應）→ 顯示已註冊、不是「驗證信已寄出」", async function () {
+  const routes = DEFAULT_ROUTES.map(function (r) {
+    return (r.method === "POST" && r.includes === "/auth/v1/signup")
+      ? { method: "POST", includes: "/auth/v1/signup", status: 200,
+          body: JSON.stringify({
+            id: "28e90684-8858-4424-b8d5-005c384a04e6", role: "", email: "new@b.c", phone: "",
+            confirmation_sent_at: "2026-11-30T07:58:47.928Z", created_at: "2026-11-30T07:58:47.928Z",
+            user_metadata: {}, identities: []
+          }) }
+      : r;
+  });
+  const app = loadApp({ routes: routes });
+  await app.flush();
+  app.tabEls[1].dispatch("click");
+  app.els["form-signup"]._fields = [["email", "new@b.c"], ["password", "Passw0rd!"], ["confirm_password", "Passw0rd!"]];
+  app.els["form-signup"].dispatch("submit");
+  await app.flush();
+
+  const text = app.els["msg"].textContent;
+  assert.match(text, /already registered/i, "佔位回應＝帳號已存在，要講已註冊");
+  assert.doesNotMatch(text, /signed up/i, "不該再顯示「註冊完成／驗證信已寄出」那句");
+  assert.strictEqual(app.sandbox.localStorage._store["stock.session.v1"], undefined, "佔位回應沒有 token，不算登入");
 });
 
 test("點註冊驗證信回來（type=signup）：存 token、顯示登入狀態、不打 profile", async function () {
