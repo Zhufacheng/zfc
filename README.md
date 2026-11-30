@@ -15,8 +15,8 @@ A stock analysis tool designed for long-term investors and value investors.
 
 | 檔 | 角色 |
 |---|---|
-| `index.html`、`css/styles.css`、`js/home.js` | **首頁**（`/`）：入口 ＋ 右上角登入鈕 ＋ 就地展開的表單 |
-| `stock-analysis/index.html`、`js/app.js` | **工具頁**（`/stock-analysis/`）：註冊／登入／登出／忘記密碼／設新密碼 |
+| `index.html`、`css/styles.css`、`js/home.js` | **首頁**（`/`）：入口 ＋ 右上角 Sign in／Forgot password／Sign up ＋ 就地展開的表單 |
+| `stock-analysis/index.html`、`js/app.js` | **工具頁**（`/stock-analysis/`）：註冊／登入／登出／忘記密碼／設新密碼。`Forgot password` 在**右上角**（與首頁對齐），分頁列只有 Sign in／Sign up |
 | `js/auth-api.js` | 呼叫層：只用 `fetch` 打 GoTrue（`/auth/v1/*`），零依賴、零 build。兩頁共用同一份 |
 | `config.js` | 前端設定。Supabase 的**公開 key** 寫在這裡 —— 它會進 git、會被路人看到，這是設計（安全靠 Postgres 的 RLS） |
 | `tests/*.test.js` | `auth-api.test.js`（邏輯層）、`app-dom.test.js`（工具頁假 DOM）、`home-dom.test.js`（首頁假 DOM） |

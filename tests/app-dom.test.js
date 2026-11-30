@@ -36,15 +36,28 @@ function parseIndexHtml() {
     hiddenInitial[m[3]] = /(^|\s)hidden(\s|>|$)/.test(m[2]);
   }
 
+  // 每顆 .tab 記下面板與它自己的 id：有 id 的要沿用 `els` 裡那一個，
+  // 否則假 DOM 會出現兩個物件（真瀏覽器是同一個節點），JS 用 id 關掉的隱藏測試會假敗。
   const tabs = [];
-  const reTab = /<button[^>]*class="tab"[^>]*data-panel="([^"]+)"[^>]*>/g;
-  while ((m = reTab.exec(HTML))) tabs.push(m[1]);
+  const reTab = /<button([^>]*class="tab"[^>]*data-panel="([^"]+)"[^>]*)>/g;
+  let mt;
+  while ((mt = reTab.exec(HTML))) {
+    const idm = /id="([^"]+)"/.exec(mt[1]);
+    tabs.push({ panel: mt[2], id: idm ? idm[1] : null });
+  }
+
+  // 分頁列（.tabs 內）那一組：右上角的 Forgot password 也是 .tab，但它不在分頁列裡，
+  // app.js 的開場那一格是從這一組找的，測試要能重現同樣的區分。
+  const navBlock = (HTML.match(/<nav[^>]*class="[^"]*\btabs\b[^"]*"[\s\S]*?<\/nav>/) || [""])[0];
+  const navTabs = [];
+  const reNav = /<button[^>]*data-panel="([^"]+)"[^>]*>/g;
+  while ((m = reNav.exec(navBlock))) navTabs.push(m[1]);
 
   const panels = [];
   const rePanel = /<section id="(panel-[^"]+)"/g;
   while ((m = rePanel.exec(HTML))) panels.push(m[1]);
 
-  return { ids: ids, tabs: tabs, panels: panels, hiddenInitial: hiddenInitial };
+  return { ids: ids, tabs: tabs, navTabs: navTabs, panels: panels, hiddenInitial: hiddenInitial };
 }
 
 function makeElement(id, hidden) {
@@ -112,15 +125,24 @@ function loadApp(opts) {
   const html = parseIndexHtml();
   const els = {};
   html.ids.forEach(function (id) { els[id] = makeElement(id, html.hiddenInitial[id]); });
-  const tabEls = html.tabs.map(function (panelId) {
-    const e = els[panelId.replace(/^panel-/, "tab-")] || makeElement("tab-" + panelId);
-    e.dataset.panel = panelId;
+  const byPanel = {};
+  const allTabEls = html.tabs.map(function (t) {
+    const e = (t.id && els[t.id]) ? els[t.id]
+      : (els[t.panel.replace(/^panel-/, "tab-")] || makeElement("tab-" + t.panel));
+    e.dataset.panel = t.panel;
+    byPanel[t.panel] = e;
     return e;
   });
-  // index.html 的分頁按鈕本身也是元素：id 由 tab 順序補（app.js 只用 querySelectorAll(".tab")）
+  // tabEls 只含分頁列那一組（測試點的就是這兩顆）；".tab" 那組含右上角那顆
+  const tabEls = html.navTabs.map(function (panelId) { return byPanel[panelId]; });
+  // index.html 的分頁按鈕本身也是元素：id 由 tab 順序補（app.js 用 querySelectorAll）
   const document = {
     getElementById: function (id) { return Object.prototype.hasOwnProperty.call(els, id) ? els[id] : null; },
-    querySelectorAll: function (sel) { return sel === ".tab" ? tabEls : []; }
+    querySelectorAll: function (sel) {
+      if (sel === ".tab") return allTabEls;
+      if (sel === ".tabs .tab") return tabEls;
+      return [];
+    }
   };
 
   const calls = [];
@@ -153,6 +175,9 @@ function loadApp(opts) {
   return {
     els: els,
     tabEls: tabEls,
+    // 右上角那顆 Forgot password：帶 class="tab"（接線走 querySelectorAll），同時也是 #btn-recover。
+    // 假 DOM 已讓兩者指向同一個物件（見 parseIndexHtml），點得動也測得到隱藏狀態。
+    recoverBtn: byPanel["panel-recover"],
     calls: calls,
     sandbox: sandbox,
     visiblePanels: function () {
@@ -179,6 +204,34 @@ test("進頁面就顯示登入表單（不需要點分頁）", async function ()
   assert.strictEqual(app.els["whoami"].hidden, true, "未登入時狀態列要隱藏");
   assert.strictEqual(app.tabEls[0].dataset.panel, "panel-login", "登入分頁要排第一");
   assert.strictEqual(app.tabEls[0].getAttribute("aria-selected"), "true");
+});
+
+// 2026-11-30 使用者裁決：Forgot password 從分頁列搬到右上角，分頁列剩 Sign in／Sign up
+test("分頁列只剩兩格，且右上角那顆搶不到開場（開場仍是登入表單）", async function () {
+  const app = loadApp({});
+  await app.flush();
+  assert.deepStrictEqual(app.tabEls.map(function (t) { return t.dataset.panel; }),
+                         ["panel-login", "panel-signup"], "分頁列只剩 Sign in／Sign up");
+  assert.ok(app.recoverBtn, "右上角要有 Forgot password（class=\"tab\" data-panel=\"panel-recover\"）");
+  assert.strictEqual(app.els["btn-recover"].hidden, false, "未登入時右上角按鈕要可見");
+  assert.strictEqual(app.recoverBtn.getAttribute("aria-selected"), "false", "右上角那顆不能變成選中的那一格");
+  assert.deepStrictEqual(app.visiblePanels(), ["panel-login"], "開場顯示的還是登入表單");
+});
+
+test("點右上角 Forgot password：顯示重置信表單，分頁那兩格不亮", async function () {
+  const app = loadApp({});
+  await app.flush();
+  app.recoverBtn.dispatch("click");
+  assert.deepStrictEqual(app.visiblePanels(), ["panel-recover"]);
+  assert.strictEqual(app.recoverBtn.getAttribute("aria-selected"), "true");
+  assert.strictEqual(app.tabEls[0].getAttribute("aria-selected"), "false");
+});
+
+test("已登入時右上角的 Forgot password 與分頁列一起藏起來", async function () {
+  const app = loadApp({ session: { access_token: "A", refresh_token: "R", expires_at: Math.floor(Date.now() / 1000) + 3600 } });
+  await app.flush();
+  assert.strictEqual(app.recoverBtn.hidden, true, "已登入不顯示 Forgot password（原本它在分頁列裡會被一起藏掉）");
+  assert.strictEqual(app.els["tabs"].hidden, true);
 });
 
 test("分頁切換：點註冊只显示註冊", async function () {

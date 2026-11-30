@@ -91,6 +91,7 @@ const DEFAULT_ROUTES = [
   { method: "POST", includes: "/auth/v1/signup", status: 200,
     body: JSON.stringify({ id: "u9", role: "authenticated", email: "a@b.c",
                            user_metadata: { email: "a@b.c", email_verified: false, sub: "u9" } }) },
+  { method: "POST", includes: "/auth/v1/recover", status: 200, body: JSON.stringify({}) },
   { method: "POST", includes: "/auth/v1/token", status: 200,
     body: JSON.stringify({ access_token: "A", refresh_token: "R", expires_in: 3600 }) }
 ];
@@ -159,13 +160,29 @@ test("開場只有入口與登入鈕：三個表單全收著，右上角是兩�
   assert.strictEqual(home.els["auth-user"].hidden, true, "未登入時不顯示登入狀態列");
 });
 
-test("按右上角按鈕才展開表單，且兩張互斥", async function () {
+test("按右上角按鈕才展開表單，三顆互斥", async function () {
   const home = loadHome({});
   await home.flush();
   home.els["btn-signin"].dispatch("click");
   assert.deepStrictEqual(home.visiblePanels(), ["panel-signin"]);
+  home.els["btn-recover"].dispatch("click");
+  assert.deepStrictEqual(home.visiblePanels(), ["panel-recover"], "Forgot password 排在 Sign in 旁邊（2026-11-30 使用者裁決）");
   home.els["btn-signup"].dispatch("click");
   assert.deepStrictEqual(home.visiblePanels(), ["panel-signup"]);
+});
+
+test("首頁 Forgot password：送出後顯示已寄出，不宣稱送達", async function () {
+  const home = loadHome({});
+  await home.flush();
+  home.els["btn-recover"].dispatch("click");
+  home.els["form-recover"]._fields = [["email", "a@b.c"]];
+  home.els["form-recover"].dispatch("submit");
+  await home.flush();
+
+  const post = home.calls.filter(function (c) { return c.method === "POST" && c.url.indexOf("/auth/v1/recover") >= 0; });
+  assert.strictEqual(post.length, 1, "打 POST /auth/v1/recover");
+  assert.match(home.els["msg"].textContent, /reset link sent/i, "要說寄了重置信");
+  assert.match(home.els["msg"].textContent, /if this email has an account/i, "200 不含送達回條 → 不能宣稱已送達");
 });
 
 test("已進頁面就有 session：右上角換成 email ＋ Sign out；登出後清掉身分", async function () {

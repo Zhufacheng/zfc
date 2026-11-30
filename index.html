@@ -9,9 +9,10 @@
 <body>
 <header class="topbar">
   <h1>zhufacheng</h1>
-  <!-- 右上角：未登入是兩顆按鈕；已登入整塊換成 email ＋ Sign out -->
+  <!-- 右上角：未登入是三顆按鈕；已登入整塊換成 email ＋ Sign out -->
   <div class="row" id="auth-guest">
     <button type="button" id="btn-signin">Sign in</button>
+    <button type="button" id="btn-recover">Forgot password</button>
     <button type="button" id="btn-signup">Sign up</button>
   </div>
   <div class="row" id="auth-user" hidden>
@@ -56,6 +57,19 @@
     <div class="row">
       <button type="submit">Create account</button>
     </div>
+  </form>
+</section>
+
+<section id="panel-recover" class="card panel" hidden>
+  <h2>Forgot password</h2>
+  <form id="form-recover" novalidate>
+    <label>Email
+      <input type="email" name="email" autocomplete="username" required>
+    </label>
+    <div class="row">
+      <button type="submit">Send reset link</button>
+    </div>
+    <p class="hint">The link in the email brings you back to this page.</p>
   </form>
 </section>
 

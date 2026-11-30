@@ -56,6 +56,7 @@
   function setSignedIn(on) {
     $("whoami").hidden = !on;
     $("tabs").hidden = on;
+    $("btn-recover").hidden = on;  // 右上角那顆與分頁列同一進退：已登入就不顯示（原本它在分頁列裡，會被一起藏掉）
     ["panel-signup", "panel-login", "panel-recover"].forEach(function (id) { $(id).hidden = true; });
     // 未登入時要把選中的分頁還原，否則頁面只剩分頁按鈕、內容全空（要點一下才出現）
     if (!on && activeTab && !recoveryMode) selectTab(activeTab);
@@ -72,6 +73,9 @@
 
   // ── 分頁切換
   const tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
+  // 開場必須是登入表單（2026-11-27 定案）。右上角那顆 Forgot password 也是 .tab，
+  // 而且 DOM 順序它排第一 → 預設那格要從分頁列（.tabs）裡找，不能用 tabs[0]。
+  const tabRow = Array.prototype.slice.call(document.querySelectorAll(".tabs .tab"));
   function selectTab(btn) {
     activeTab = btn;
     tabs.forEach(function (t) {
@@ -201,7 +205,9 @@
   }
 
   $("pw-hint").textContent = "At least " + cfg.min_password_length + " characters.";
-  if (!link) selectTab(tabs[0]);  // 從信進來時內容只有對應面板，不要把任何分頁開出來
+  // 開場顯示登入那一格（從信進來時內容只有對應面板，不要把任何分頁開出來）
+  const firstTab = tabRow.filter(function (t) { return t.dataset.panel === "panel-login"; })[0] || tabRow[0];
+  if (!link && firstTab) selectTab(firstTab);
   // 從信進來（link）的分支自己會顯示狀態列，這裡不能再收尾成「未登入」畫面
   ensureSession().then(function (s) {
     if (s && !link) showWho(s);

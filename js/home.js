@@ -10,7 +10,7 @@
   const cfg = window.STOCK_CONFIG;
   const client = globalThis.StockAuth.makeClient(cfg);
   const $ = function (id) { return document.getElementById(id); };
-  const PANELS = ["panel-signin", "panel-signup", "panel-reset"];
+  const PANELS = ["panel-signin", "panel-signup", "panel-recover", "panel-reset"];
   let recoveryMode = false;  // 從信進來：設密碼收尾時不要把登入表單也開出來
 
   // Supabase 回的是 error_code（實測欄位名），這裡翻成使用者看得懂的一句話
@@ -79,6 +79,7 @@
   }
 
   $("btn-signin").addEventListener("click", function () { showPanel("panel-signin"); });
+  $("btn-recover").addEventListener("click", function () { showPanel("panel-recover"); });
   $("btn-signup").addEventListener("click", function () { showPanel("panel-signup"); });
 
   $("form-signin").addEventListener("submit", function (ev) {
@@ -127,6 +128,16 @@
     msg("Signing out…");
     client.logout(s.access_token).then(function (r) {
       msg(r.ok ? "Signed out." : "Cleared the local sign-in (server side: " + failText(r) + ")", r.ok ? "ok" : "err");
+    });
+  });
+
+  // 忘記密碼：200 不含送達回條（實測），訊息不能講「已送達」
+  $("form-recover").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    const v = formValues(ev.target);
+    msg("Sending…");
+    client.recover(v.email).then(function (r) {
+      msg(r.ok ? "Reset link sent (if this email has an account). Check your spam folder." : failText(r), r.ok ? "ok" : "err");
     });
   });
 

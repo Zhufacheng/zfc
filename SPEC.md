@@ -499,4 +499,16 @@ Supabase 官方 guide 三頁（`/docs/guides/auth`、`/docs/guides/auth/password
 
 **已知連動**：GitHub Pages 那站托的是 repo 根目錄，所以它的位址跟着挪了一層——原本是 `zhufacheng.github.io/stock-analysis/`（工具頁），現在根目錄是首頁、工具頁在 `zhufacheng.github.io/stock-analysis/stock-analysis/`。已實查（push 後）：`…/stock-analysis/` 回 200 且 `<title>zhufacheng</title>`，`…/stock-analysis/stock-analysis/` 回 200 且 `<title>Stock Analysis</title>`。Cloudflare Pages 那站（`zhufacheng.com`）不受影響：`/` 是首頁、`/stock-analysis/` 是工具頁（實測雨邊內容與本機逐字相同；`/stock-analysis` 无尾斜線回 307 導到帶斜線；`/stock-analysis/css/styles.css` 是 **404**，印證了為什麼路徑必須根絕對）。
 
+### 13.1 同日：`Forgot password` 移到兩頁的右上角
+
+使用者原話：「**首頁加一個forgot password在sign in 旁邊，并且把stock-analysis頁面的forget password 也搬到sign in旁邊**」。助手問「app 頁是拿掉分頁列那一格、還是只改分頁順序」，他選「**拿到右上角，分頁列剩兩格**」。
+
+定案：
+
+- **首頁**右上角三顆：`Sign in` ／ `Forgot password` ／ `Sign up`。點了就地展開 `panel-recover`（Email ＋ Send reset link ＋ 原本那行 hint），打 `POST /auth/v1/recover`；訊息與工具頁同一句 `Reset link sent (if this email has an account). Check your spam folder.`——實測 200 不含送達回條，所以不能宣稱送達。
+- **工具頁**：`Forgot password` 從 `.tabs` 拿掉，放進 `<header class="topbar">` 右側；分頁列只剩 `Sign in`／`Sign up`。它**保留 `class="tab"` 與 `data-panel="panel-recover"`**，才沿用得上 `app.js` 原有的分頁接線（這一處 JS 零改）。
+- **連帶必改的一處 JS**：`app.js` 用 `querySelectorAll(".tab")` 取全部按鈕，而右上角那顆在 DOM 順序裡排第一 → 原本 `selectTab(tabs[0])` 會讓開場變成「忘記密碼」，違反 2026-11-27「進頁面就直接顯示登入表單」的定案。改成從分頁列（`.tabs .tab`）裡找 `panel-login` 那一格當開場。
+- **已登入時那顆按鈕與 `#tabs` 同進退**（`setSignedIn` 裡明確寫 `$("btn-recover").hidden = on`）：它原本在分頁列裡會被一起藏掉，搬出去後不寫就會在登入狀態下多出一顆能開重置表單的按鈕。這顆的進退他沒點名，是照「維持原行為」決定的。
+- **測試 33 → 37 條**：`app-dom.test.js` 加 3 條（分頁列只剩兩格且開場仍是登入表單、點右上角顯示 `panel-recover` 且分頁那兩格不亮、已登入時與分頁列一起藏起來）、`home-dom.test.js` 加 1 條（首頁那颗的展開與送出，訊息不宣稱送達）。假 DOM 也修了一處：掃 `.tab` 時要沿用 HTML 裡同 id 的節點，否則同一顆按鈕在假 DOM 裡變成兩個物件（真瀏覽器是同一個節點），`#btn-recover` 的隱藏測試會假敗。
+
 
