@@ -1,17 +1,19 @@
-/* js/home.js —— 首頁（/）的 DOM 接線。核心邏輯在 js/auth-api.js（可用 node --test 測）。
+/* js/account.js —— 帳號頁（/account/）的 DOM 接線。核心邏輯在 js/auth-api.js（可用 node --test 測）。
    本檔無依賴、無 build；渲染結果只能由使用者的瀏覽器驗證（本機沒有圖形瀏覽器）。
    使用者看到的字串全英文；註解維持中文。
 
-   與 /stock-analysis/ 共用同一支身分：兩頁同在 zhufacheng.com 這個 origin，
-   localStorage 鍵同為 cfg.session_storage_key → 首頁登入後點進 stock-analysis 不用再登一次。 */
+   這一頁是全站唯一的登入／註冊／忘記密碼入口（2026-11-30 使用者裁決：三個分頁單獨做成一頁，
+   工具頁那一套完全搬走）。首頁與工具頁的按鈕是**連到這一頁的連結**，帶 ?next= 記下從哪一頁來，
+   登入成功就跳回去——將來自有多個工具時，同一套機制照用。 */
 (function () {
   "use strict";
 
   const cfg = window.STOCK_CONFIG;
   const client = globalThis.StockAuth.makeClient(cfg);
   const $ = function (id) { return document.getElementById(id); };
-  const PANELS = ["panel-signin", "panel-signup", "panel-recover", "panel-reset"];
-  let recoveryMode = false;  // 從信進來：設密碼收尾時不要把登入表單也開出來
+  const PANELS = ["panel-login", "panel-signup", "panel-recover", "panel-reset"];
+  let activeTab = null;
+  let recoveryMode = false;  // 從信進來：只顯示對應面板，收尾也不把分頁攤開
 
   // Supabase 回的是 error_code（實測欄位名），這裡翻成使用者看得懂的一句話
   const MESSAGES = {
@@ -52,14 +54,39 @@
     });
   }
 
-  // 表單只有按右上角按鈕才展開；開場三個面板全部收著（首頁只放入口與登入鈕）
-  function showPanel(id) { PANELS.forEach(function (p) { $(p).hidden = p !== id; }); }
-  function hidePanels() { PANELS.forEach(function (p) { $(p).hidden = true; }); }
+  // 只認站內絕對路徑：?next= 是任何人可寫的参数，放 "//evil.com" 會变成對外跳轉（開放式跳轉）
+  function nextTarget() {
+    const raw = new URLSearchParams(location.search).get("next");
+    if (!raw || raw.charAt(0) !== "/" || raw.substr(0, 2) === "//") return "/";
+    return raw;
+  }
+
+  // ── 分頁切換
+  const tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
+  function selectTab(btn) {
+    activeTab = btn;
+    tabs.forEach(function (t) {
+      t.setAttribute("aria-selected", t === btn ? "true" : "false");
+      $(t.dataset.panel).hidden = t !== btn;
+    });
+  }
+  tabs.forEach(function (t) { t.addEventListener("click", function () { selectTab(t); }); });
+
+  // ?tab= 決定開場顯示那一格（首頁那三顆按鈕就是靠它切到對應表單）；預設登入
+  function initialTab() {
+    const want = new URLSearchParams(location.search).get("tab");
+    const panel = want === "signup" ? "panel-signup" : want === "recover" ? "panel-recover" : "panel-login";
+    const hit = tabs.filter(function (t) { return t.dataset.panel === panel; })[0];
+    return hit || tabs[0];
+  }
+
+  function hidePanels() { PANELS.forEach(function (id) { $(id).hidden = true; }); }
 
   function setSignedIn(on) {
-    $("auth-guest").hidden = on;
-    $("auth-user").hidden = !on;
+    $("whoami").hidden = !on;
+    $("tabs").hidden = on;
     hidePanels();
+    if (!on && activeTab && !recoveryMode) selectTab(activeTab);
   }
 
   function showWho(session) {
@@ -78,23 +105,18 @@
     return out;
   }
 
-  $("btn-signin").addEventListener("click", function () { showPanel("panel-signin"); });
-  $("btn-recover").addEventListener("click", function () { showPanel("panel-recover"); });
-  $("btn-signup").addEventListener("click", function () { showPanel("panel-signup"); });
-
-  $("form-signin").addEventListener("submit", function (ev) {
+  // 登入成功就跳回按下按鈕那一頁（?next=）；跳走前不需要再渲染
+  $("form-login").addEventListener("submit", function (ev) {
     ev.preventDefault();
     const v = formValues(ev.target);
     msg("Signing in…");
     client.login(v.email, v.password).then(function (r) {
       if (!r.ok) { msg(failText(r), "err"); return; }
       saveSession(r.session);
-      msg("Signed in.", "ok");
-      showWho(r.session);
+      location.replace(nextTarget());
     });
   });
 
-  // 實測：Confirm email 開著時 signup 不回 token → 要收信驗證才算登入
   $("form-signup").addEventListener("submit", function (ev) {
     ev.preventDefault();
     const v = formValues(ev.target);
@@ -104,18 +126,27 @@
     msg("Signing up…");
     client.signup(v.email, v.password).then(function (r) {
       if (!r.ok) { msg(failText(r), "err"); return; }
-      // GoTrue 的 signup 兩種形狀：註冊即登入時有 session；要收信驗證時只回 user 物件本身
+      // GoTrue 的 signup 兩種形狀：註冊即登入時有 session；要收信驗證時只回 user 物件本身（頂層欄位）
       if (!r.session) {
-        // 實測（2026-11-30）：Confirm email 開著時「帳號已存在」不走 422，而是回 200 ＋ 佔位回應
+        // 實測（2026-11-30）：Confirm email 開著時「帳號已存在」不走 422，而是回 200 ＋佔位回應
         const md = (r.data && r.data.user_metadata) || {};
         if (md.sub) msg(MESSAGES.signup_sent, "ok");
-        else msg(MESSAGES.user_already_exists, "err");
+        else msg(MESSAGES.user_already_exists, "err");  // 紅字（2026-11-30 使用者裁決）
         setSignedIn(false);
-        return;
+        return;  // 要收信驗證 → 停在本頁，跳頁沒有意義
       }
       saveSession(r.session);
-      msg("Signed up and signed in.", "ok");
-      return showWho(r.session);
+      location.replace(nextTarget());
+    });
+  });
+
+  // 200 不含送達回條（實測），訊息不能講「已送達」
+  $("form-recover").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    const v = formValues(ev.target);
+    msg("Sending…");
+    client.recover(v.email).then(function (r) {
+      msg(r.ok ? "Reset link sent (if this email has an account). Check your spam folder." : failText(r), r.ok ? "ok" : "err");
     });
   });
 
@@ -131,17 +162,7 @@
     });
   });
 
-  // 忘記密碼：200 不含送達回條（實測），訊息不能講「已送達」
-  $("form-recover").addEventListener("submit", function (ev) {
-    ev.preventDefault();
-    const v = formValues(ev.target);
-    msg("Sending…");
-    client.recover(v.email).then(function (r) {
-      msg(r.ok ? "Reset link sent (if this email has an account). Check your spam folder." : failText(r), r.ok ? "ok" : "err");
-    });
-  });
-
-  // 信裡的連結導到 Site URL（本站根路徑），參數在 URL fragment（#access_token=…&type=recovery）
+  // 信裡的連結導到 Site URL（本站根路徑），首頁會把原樣的 fragment 轉進這一頁
   function linkParams() {
     const raw = location.hash.replace(/^#/, "") || location.search.replace(/^\?/, "");
     const p = new URLSearchParams(raw);
@@ -161,10 +182,11 @@
   if (link) {
     recoveryMode = true;
     hidePanels();
+    $("tabs").hidden = true;
   }
 
   if (link && link.type === "recovery") {
-    showPanel("panel-reset");
+    $("panel-reset").hidden = false;
     msg("Please set a new password.", "ok");
     $("form-reset").addEventListener("submit", function (ev) {
       ev.preventDefault();
@@ -175,7 +197,7 @@
         const s = { access_token: link.access_token, refresh_token: link.refresh_token,
                     expires_at: Math.floor(Date.now() / 1000) + link.expires_in };
         saveSession(s);
-        hidePanels();
+        $("panel-reset").hidden = true;  // 套用成功後收掉設密碼表單，只留狀態列
         msg("New password applied.", "ok");
         showWho(s);
       });
@@ -191,6 +213,7 @@
   }
 
   $("pw-hint").textContent = "At least " + cfg.min_password_length + " characters.";
+  if (!link) selectTab(initialTab());
   ensureSession().then(function (s) {
     if (s && !link) showWho(s);
     else if (!s && !link) setSignedIn(false);

@@ -9,17 +9,28 @@ A stock analysis tool designed for long-term investors and value investors.
 純靜態、不跑後端，資料庫與登入用 Supabase（PostgreSQL ＋ GoTrue）。
 頁面上顯示的文字全英文（2026-11-30 定案）。
 
-**站體是兩頁**（2026-11-30 定案，SPEC 13）：`https://zhufacheng.com/` 是**首頁**（標題 `zhufacheng`、一個 stock-analysis 入口、右上角 Sign in／Sign up 就地展開表單），工具本體在 **`https://zhufacheng.com/stock-analysis/`**。兩頁同在一個 origin，共用 `localStorage` 裡那支 session（鍵 `stock.session.v1`）→ **首頁登入了，點進 stock-analysis 不用再登一次**。註冊驗證信與重置信的連結落在**根路徑**（Supabase 的 Site URL），所以接信的是首頁。
+**站體是三個頁面**（2026-11-30 定案，SPEC 13 與 13.2）：
+
+| 頁面 | 位址 | 內容 |
+|---|---|---|
+| 首頁 | `https://zhufacheng.com/` | 標題、stock-analysis 入口、右上角 **Sign in／Forgot password／Sign up**（**只有按鈕，沒有表單**） |
+| 帳號頁 | `https://zhufacheng.com/account/` | 全站唯一的登入／註冊／忘記密碼（三個分頁＋表單＋登入後狀態列） |
+| 工具頁 | `https://zhufacheng.com/stock-analysis/` | 工具本體（分析內容 U1～U4 挂這裡，尚未动工）＋同一組右上角按鈕 |
+
+首頁與工具頁的按鈕是**連到帳號頁的連結**，連結上帶 `?tab=`（開哪一格）與 `?next=`（從哪一頁來）。帳號頁登入成功就 `location.replace(next)` **跳回按下按鈕那一頁**——將自有第二個工具時同一套照用。`?next=` 只認站內絕對路徑（`//evil.com` 會被退回首頁，擋開放式跳轉）。
+
+三頁同在 `zhufacheng.com` 這個 origin，共用 `localStorage` 裡那支 session（鍵 `stock.session.v1`）→ **任何一頁登入，其他兩頁都認得**。註冊驗證信與重置信的連結落在**根路徑**（Supabase 的 Site URL），首頁與工具頁的接線遇到 `#access_token=…` 就原樣轉進 `/account/`，設密碼在那裡完成。
 
 ### 檔案
 
 | 檔 | 角色 |
 |---|---|
-| `index.html`、`css/styles.css`、`js/home.js` | **首頁**（`/`）：入口 ＋ 右上角 Sign in／Forgot password／Sign up ＋ 就地展開的表單 |
-| `stock-analysis/index.html`、`js/app.js` | **工具頁**（`/stock-analysis/`）：註冊／登入／登出／忘記密碼／設新密碼。`Forgot password` 在**右上角**（與首頁對齐），分頁列只有 Sign in／Sign up |
-| `js/auth-api.js` | 呼叫層：只用 `fetch` 打 GoTrue（`/auth/v1/*`），零依賴、零 build。兩頁共用同一份 |
+| `index.html`（首頁）、`stock-analysis/index.html`（工具頁） | 兩頁的右上角行為相同 → 共用同一支接線 `js/session-bar.js`；兩頁都**沒有表單** |
+| `account/index.html`＋`js/account.js` | **帳號頁**：三個分頁、註冊／登入／登出／忘記密碼／設新密碼、`?tab=` 與 `?next=` |
+| `css/styles.css` | 全站樣式。`button, .btn` 同一套外觀（右上角那三顆是 `<a>`，因為點了要換頁） |
+| `js/auth-api.js` | 呼叫層：只用 `fetch` 打 GoTrue（`/auth/v1/*`），零依賴、零 build。三頁共用同一份 |
 | `config.js` | 前端設定。Supabase 的**公開 key** 寫在這裡 —— 它會進 git、會被路人看到，這是設計（安全靠 Postgres 的 RLS） |
-| `tests/*.test.js` | `auth-api.test.js`（邏輯層）、`app-dom.test.js`（工具頁假 DOM）、`home-dom.test.js`（首頁假 DOM） |
+| `tests/*.test.js` | `auth-api.test.js`（邏輯層）、`account-dom.test.js`（帳號頁假 DOM）、`session-bar-dom.test.js`（首頁＋工具頁假 DOM） |
 
 靜態檔路徑全寫成**根絕對**（`/css/styles.css`、`/js/app.js`）：工具頁在子目錄，相對路徑會指到 `/stock-analysis/css/` 而 404。
 

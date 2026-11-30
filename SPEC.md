@@ -511,4 +511,23 @@ Supabase 官方 guide 三頁（`/docs/guides/auth`、`/docs/guides/auth/password
 - **已登入時那顆按鈕與 `#tabs` 同進退**（`setSignedIn` 裡明確寫 `$("btn-recover").hidden = on`）：它原本在分頁列裡會被一起藏掉，搬出去後不寫就會在登入狀態下多出一顆能開重置表單的按鈕。這顆的進退他沒點名，是照「維持原行為」決定的。
 - **測試 33 → 37 條**：`app-dom.test.js` 加 3 條（分頁列只剩兩格且開場仍是登入表單、點右上角顯示 `panel-recover` 且分頁那兩格不亮、已登入時與分頁列一起藏起來）、`home-dom.test.js` 加 1 條（首頁那颗的展開與送出，訊息不宣稱送達）。假 DOM 也修了一處：掃 `.tab` 時要沿用 HTML 裡同 id 的節點，否則同一顆按鈕在假 DOM 裡變成兩個物件（真瀏覽器是同一個節點），`#btn-recover` 的隱藏測試會假敗。
 
+### 13.2 同日：三個分頁獨立成 `/account/`，按鈕改成「切頁」
+
+使用者糾正助手的理解（原話）：「**你沒聼懂我的意思，我的意思是 1. sign in和sign up和forget password三個單獨做成一個新的頁面，在主頁右上角只需要顯示sign in 和sign up就好。2. 新增一個forget password的button，放在sign in 的右邊，點擊forget password button再切成現在的forget password頁面。**」
+
+**助手做錯的是哪一點**：13 那輪他在選項裡選過「就地展開表單」，助手據此把表單做進首頁；他這輪要的是**按鈕切頁**——表單獨立成第三頁，首頁與工具頁只留按鈕。13.1 那輪首页的內嵌表單與工具頁的右上角分頁鈕因此全部作废。
+
+四題拍板（逐題他答）：
+
+1. **帳號頁位址**：`/account/`。
+2. **工具頁那一套登入註冊**：「**完全搬走**」（`/stock-analysis/` 不再有登入註冊，只剩工具本體＋右上角按鈕＋登入後狀態列）。
+3. **登入成功後去哪裡**：「**如果是首頁按的登入就跳回首頁，如果是工具頁的話就跳回工具頁，將來可能有多個工具**」→ 機制是連結帶 `?next=`（按下按鈕那一頁），帳號頁登入成功 `location.replace(next)`。`?next=` 只認**站內絕對路徑**：非 `/` 開頭或 `//` 開頭（對外跳轉）一律退回 `/`，擋掉開放式跳轉被路人亂填。開哪一格由 `?tab=signin|signup|recover` 決定，不認識的值回登入。
+4. **信的落點**：他**沒答**這題。助手照現況做——Site URL 是 `https://zhufacheng.com/`，信落根路徑，首頁／工具頁的接線看到 `#access_token=…` 就原樣 `location.replace("/account/" + hash)`，設密碼在帳號頁完成。**要信直接落在帳號頁**就得改 Site URL 為 `https://zhufacheng.com/account/`（改完等 GoTrue 重啟，驗收只能看下一封信的連結）。
+
+**連動的代碼重组**：`js/home.js` 與 `js/app.js` 合併成一支 `js/session-bar.js`（首頁與工具頁的右上角行為完全相同：顯示登入狀態、登出、接信轉頁；不留兩份近似代碼）；帳號頁接線是新的 `js/account.js`（原 `app.js` 的分頁／表單／訊息／recovery 邏輯搬過去）。CSS 把按鈕樣式扩成 `button, .btn`（右上角那三顆是 `<a>`，要換頁，外观必須與真按鈕一致）。
+
+**測試重組**：`tests/app-dom.test.js` → `tests/account-dom.test.js`（15 條：開場那一格、`?tab=` 三值與無效值、分頁切換、登入成功跳 `next`／無 `next` 跳首頁／`//evil.com` 守門、登入失敗紅字不跳、註冊收信與已註冊兩條分岔、密碼不一致不打網路、重置信訊息不宣稱送達、`type=signup`、`type=recovery`、已登入顯示狀態列與登出還原分頁、全英文）、`tests/home-dom.test.js` → `tests/session-bar-dom.test.js`（12 條＝6 條斷言 × 首頁與工具頁逐頁跑：開場只顯示按鈕且頁面無 `<form>`、三顆連結的 `tab`/`next`、有效 session 顯示 email、登出清身分、過期先刷新並寫回、帶 fragment 就轉進 `/account/`）。總數 **37 條全過**。
+
+**未驗的一條**：三頁的渲染、按鈕跳頁、登入後跳回哪一頁，本機沒有圖形瀏覽器，全由他的瀏覽器定案。
+
 

@@ -9,11 +9,12 @@
 <body>
 <header class="topbar">
   <h1>zhufacheng</h1>
-  <!-- 右上角：未登入是三顆按鈕；已登入整塊換成 email ＋ Sign out -->
+  <!-- 右上角只有按鈕：表單全在 /account/（2026-11-30 使用者裁決）。
+       ?tab= 選帳號頁要顯示哪一格，next=%2F 記下從首頁來 → 登入成功跳回首頁。 -->
   <div class="row" id="auth-guest">
-    <button type="button" id="btn-signin">Sign in</button>
-    <button type="button" id="btn-recover">Forgot password</button>
-    <button type="button" id="btn-signup">Sign up</button>
+    <a class="btn" href="/account/?tab=signin&amp;next=%2F">Sign in</a>
+    <a class="btn" href="/account/?tab=recover&amp;next=%2F">Forgot password</a>
+    <a class="btn" href="/account/?tab=signup&amp;next=%2F">Sign up</a>
   </div>
   <div class="row" id="auth-user" hidden>
     <span id="who-text">Loading…</span>
@@ -25,73 +26,12 @@
   <a class="entry" href="/stock-analysis/">stock-analysis</a>
 </nav>
 
-<!-- 按右上角按鈕才展開；表單不在開場攤著 -->
-<section id="panel-signin" class="card panel" hidden>
-  <h2>Sign in</h2>
-  <form id="form-signin" novalidate>
-    <label>Email
-      <input type="email" name="email" autocomplete="username" required>
-    </label>
-    <label>Password
-      <input type="password" name="password" autocomplete="current-password" required>
-    </label>
-    <div class="row">
-      <button type="submit">Sign in</button>
-    </div>
-  </form>
-</section>
-
-<section id="panel-signup" class="card panel" hidden>
-  <h2>Sign up</h2>
-  <form id="form-signup" novalidate>
-    <label>Email
-      <input type="email" name="email" autocomplete="username" required>
-    </label>
-    <label>Password
-      <input type="password" name="password" autocomplete="new-password" required>
-    </label>
-    <label>Confirm password
-      <input type="password" name="confirm_password" autocomplete="new-password" required>
-    </label>
-    <p class="hint" id="pw-hint"></p>
-    <div class="row">
-      <button type="submit">Create account</button>
-    </div>
-  </form>
-</section>
-
-<section id="panel-recover" class="card panel" hidden>
-  <h2>Forgot password</h2>
-  <form id="form-recover" novalidate>
-    <label>Email
-      <input type="email" name="email" autocomplete="username" required>
-    </label>
-    <div class="row">
-      <button type="submit">Send reset link</button>
-    </div>
-    <p class="hint">The link in the email brings you back to this page.</p>
-  </form>
-</section>
-
-<!-- 註冊驗證信與重置信的連結都落在本站根路徑（Supabase 的 Site URL），所以接信的是這一頁 -->
-<section id="panel-reset" class="card panel" hidden>
-  <h2>Set a new password</h2>
-  <form id="form-reset" novalidate>
-    <label>New password
-      <input type="password" name="password" autocomplete="new-password" required>
-    </label>
-    <div class="row">
-      <button type="submit">Apply new password</button>
-    </div>
-  </form>
-</section>
-
 <p id="msg" class="msg" role="status" aria-live="polite"></p>
 <noscript><p class="msg">This page needs JavaScript (to reach Supabase).</p></noscript>
 
 <script src="/config.js"></script>
 <script src="/config.local.js"></script>
 <script src="/js/auth-api.js"></script>
-<script src="/js/home.js"></script>
+<script src="/js/session-bar.js"></script>
 </body>
 </html>

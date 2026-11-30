@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account</title>
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <h1><a href="/">zhufacheng</a></h1>
+</header>
+
+<!-- 登入後的狀態列：這一頁是帳號頁，登入後就停在這裡（右上角那顆 Sign out 由 JS 開關） -->
+<section id="whoami" class="card" hidden>
+  <p id="who-text">Loading…</p>
+  <div class="row">
+    <button type="button" id="btn-logout">Sign out</button>
+  </div>
+</section>
+
+<!-- 三個分頁：Sign in 排第一，直接開本頁就是登入表單（?tab= 會選到對應那一格） -->
+<nav id="tabs" class="tabs">
+  <button type="button" class="tab" data-panel="panel-login">Sign in</button>
+  <button type="button" class="tab" data-panel="panel-signup">Sign up</button>
+  <button type="button" class="tab" data-panel="panel-recover">Forgot password</button>
+</nav>
+
+<section id="panel-login" class="card panel">
+  <h2>Sign in</h2>
+  <form id="form-login" novalidate>
+    <label>Email
+      <input type="email" name="email" autocomplete="username" required>
+    </label>
+    <label>Password
+      <input type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <div class="row">
+      <button type="submit">Sign in</button>
+    </div>
+  </form>
+</section>
+
+<section id="panel-signup" class="card panel" hidden>
+  <h2>Sign up</h2>
+  <form id="form-signup" novalidate>
+    <label>Email
+      <input type="email" name="email" autocomplete="username" required>
+    </label>
+    <label>Password
+      <input type="password" name="password" autocomplete="new-password" required>
+    </label>
+    <label>Confirm password
+      <input type="password" name="confirm_password" autocomplete="new-password" required>
+    </label>
+    <p class="hint" id="pw-hint"></p>
+    <div class="row">
+      <button type="submit">Create account</button>
+    </div>
+  </form>
+</section>
+
+<section id="panel-recover" class="card panel" hidden>
+  <h2>Forgot password</h2>
+  <form id="form-recover" novalidate>
+    <label>Email
+      <input type="email" name="email" autocomplete="username" required>
+    </label>
+    <div class="row">
+      <button type="submit">Send reset link</button>
+    </div>
+    <p class="hint">The link in the email brings you back to this page.</p>
+  </form>
+</section>
+
+<!-- 從重置信進來（URL 帶 type=recovery 與 token）時才出現：設新密碼就在這一頁做完 -->
+<section id="panel-reset" class="card panel" hidden>
+  <h2>Set a new password</h2>
+  <form id="form-reset" novalidate>
+    <label>New password
+      <input type="password" name="password" autocomplete="new-password" required>
+    </label>
+    <div class="row">
+      <button type="submit">Apply new password</button>
+    </div>
+  </form>
+</section>
+
+<p id="msg" class="msg" role="status" aria-live="polite"></p>
+<noscript><p class="msg">This page needs JavaScript (to reach Supabase).</p></noscript>
+
+<script src="/config.js"></script>
+<script src="/config.local.js"></script>
+<script src="/js/auth-api.js"></script>
+<script src="/js/account.js"></script>
+</body>
+</html>

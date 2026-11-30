@@ -63,7 +63,10 @@ input {
 }
 input:focus { outline: 2px solid #7aa7ff; outline-offset: 1px; }
 
-button {
+/* .btn 給「連結長的按鈕」用（右上角那三顆是 <a>，不是 <button>，因為點了要換頁）
+   → 外觀必須跟真按鈕一樣，否則同一排會兩樣。 */
+button,
+.btn {
   font: inherit;
   padding: .45rem 1rem;
   border: 1px solid var(--line);
@@ -72,6 +75,7 @@ button {
   color: var(--fg);  /* 表單控件不继承 body 的 color，不寫就由 UA 決定（深色模式給白字） */
   cursor: pointer;
 }
+.btn { display: inline-block; text-decoration: none; }
 .row { display: flex; gap: .5rem; flex-wrap: wrap; }
 .hint { color: var(--muted); font-size: .8rem; margin: .5rem 0 0; }
 .msg { min-height: 1.5em; font-size: .9rem; margin-top: 1rem; }
