@@ -1,4 +1,6 @@
-:root { --fg:#1c1c1c; --muted:#666; --line:#ddd; --ok:#1a6b34; --err:#a12626; --bg:#fafafa; }
+/* color-scheme: 不宣告的話，手機開深色模式時 UA 會給表單控件淺色文字，
+   疊上本檔自己寫的 background:#fff 就變成白底白字（2026-11-30 手機實測按鈕文字看不見）。 */
+:root { color-scheme: light; --fg:#1c1c1c; --muted:#666; --line:#ddd; --ok:#1a6b34; --err:#a12626; --bg:#fafafa; }
 * { box-sizing: border-box; }
 
 /* sunflower 踩過的坑（2026-11-26）：.panel{display:grid} 的權重蓋過內建 [hidden]{display:none}
@@ -41,6 +43,9 @@ input {
   margin-top: .25rem;
   padding: .5rem .6rem;
   font: inherit;
+  /* 顏色必須和 background 一起寫死：只設 color 會讓深色模式下 UA 的深色底壓上深字，換成輸入框的字看不見 */
+  background: #fff;
+  color: var(--fg);
   border: 1px solid var(--line);
   border-radius: 6px;
 }
@@ -52,6 +57,7 @@ button {
   border: 1px solid var(--line);
   border-radius: 6px;
   background: #fff;
+  color: var(--fg);  /* 表單控件不继承 body 的 color，不寫就由 UA 決定（深色模式給白字） */
   cursor: pointer;
 }
 .row { display: flex; gap: .5rem; flex-wrap: wrap; }
