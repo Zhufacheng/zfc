@@ -11,9 +11,6 @@ const StockAuth = require("../js/auth-api.js");
 const CFG = {
   supabase_url: "https://example.supabase.co",
   supabase_public_key: "sb_publishable_TEST",
-  profile_table: "profile",
-  profile_display_column: "顯示名稱",
-  profile_id_column: "user_id",
   refresh_skew_seconds: 60
 };
 
@@ -80,32 +77,6 @@ test("logout：204 無 body 要當成功（實測 204 + 空 body）", async () =
   assert.equal(r.ok, true);
   assert.equal(r.status, 204);
   assert.equal(f.calls[0].init.headers.Authorization, "Bearer A");
-});
-
-test("insertProfile：body 的 key 是中文欄名，POST 到 /rest/v1/profile", async () => {
-  const f = fakeFetch(() => ({ status: 201, body: [{ user_id: "u1" }] }));
-  await StockAuth.makeClient(CFG, f).insertProfile("A", "u1", "小美");
-  const call = f.calls[0];
-  assert.equal(call.init.method, "POST");
-  assert.match(call.url, /^https:\/\/example\.supabase\.co\/rest\/v1\/profile\?select=user_id$/);
-  assert.deepEqual(JSON.parse(call.init.body), { user_id: "u1", 顯示名稱: "小美" });
-  assert.equal(call.init.headers["Content-Type"], "application/json");
-});
-
-test("fetchProfile：select 參數要把中文欄名 URL 編碼（SPEC 10.7 中文欄名的代價）", async () => {
-  const f = fakeFetch(() => ({ status: 200, body: [{ user_id: "u1", 顯示名稱: "小美" }] }));
-  const r = await StockAuth.makeClient(CFG, f).fetchProfile("A", "u1");
-  const qs = new URL(f.calls[0].url).search;
-  assert.ok(qs.includes("%E9%A1%AF%E7%A4%BA%E5%90%8D%E7%A8%B1"), "中文欄名要編碼：" + qs);
-  assert.ok(qs.includes("user_id=eq.u1"));
-  assert.equal(r.displayName, "小美");
-});
-
-test("fetchProfile：RLS 讓 anon 查回 0 列時 displayName 是 null，不是报错", async () => {
-  const f = fakeFetch(() => ({ status: 200, body: [] }));
-  const r = await StockAuth.makeClient(CFG, f).fetchProfile("A", "u1");
-  assert.equal(r.ok, true);
-  assert.equal(r.displayName, null);
 });
 
 test("網路掛掉回 status 0 + network_error，不會噴未處理的 reject", async () => {

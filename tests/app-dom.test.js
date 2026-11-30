@@ -100,8 +100,6 @@ function makeFetch(routes, calls) {
 const DEFAULT_ROUTES = [
   { method: "GET", includes: "/auth/v1/user", status: 200, body: JSON.stringify({ id: "u1", email: "a@b.c" }) },
   { method: "PUT", includes: "/auth/v1/user", status: 200, body: JSON.stringify({ id: "u1", email: "a@b.c" }) },
-  { method: "GET", includes: "/rest/v1/profile", status: 200, body: JSON.stringify([{ user_id: "u1", "顯示名稱": "小美" }]) },
-  { method: "POST", includes: "/rest/v1/profile", status: 201, body: JSON.stringify([{ user_id: "u1" }]) },
   { method: "POST", includes: "/auth/v1/logout", status: 204, body: "" },
   { method: "POST", includes: "/auth/v1/signup", status: 200,
     body: JSON.stringify({ access_token: "A", refresh_token: "R", expires_in: 3600, user: { id: "u1", email: "a@b.c" } }) },
@@ -160,7 +158,7 @@ function loadApp(opts) {
       return html.panels.filter(function (id) { return els[id] && els[id].hidden === false; });
     },
     flush: function () {
-      // app.js 全是 Promise 鏈，多輪巨集任務才跑得完（whoami → fetchProfile 兩段）
+      // app.js 全是 Promise 鏈，多輪巨集任務才跑得完（whoami 那一段要等 fetch Resolve）
       return new Promise(function (resolve) {
         let n = 0;
         (function tick() {

@@ -29,7 +29,7 @@
     el.className = "msg" + (kind ? " " + kind : "");
   }
 
-  // ── 登入身分的本地存放（網頁層用 localStorage；終端層用 repo 內 auth-session.json，SPEC 10.7）
+  // ── 登入身分的本地存放：localStorage（2026-11-30 起網頁是單一入口，終端層已拆）
   function loadSession() {
     try { return JSON.parse(localStorage.getItem(cfg.session_storage_key) || "null"); }
     catch (e) { return null; }

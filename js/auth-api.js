@@ -1,11 +1,11 @@
 /* 帳號層前端模組：零依賴、零 build。
-   只用 fetch 打 Supabase 的 GoTrue（/auth/v1/*）與 PostgREST（/rest/v1/*）。
-   所有行為都是 2026-11-27 對使用者專案實測過的（SPEC 10.6.1／10.6.2），註解裡標了出處。 */
+   只用 fetch 打 Supabase 的 GoTrue（/auth/v1/*）。
+   所有行為都是 2026-11-27 對使用者專案實測過的（SPEC 10.6.1／10.6.2），註解裡標了出處。
+   2026-11-30：顯示名稱那層（profile 表／PostgREST）連終端層一起拆掉，本檔只剩 GoTrue。 */
 (function (global) {
   "use strict";
 
   const AUTH = "/auth/v1";
-  const REST = "/rest/v1";
 
   // 實測：expires_in 3600、另有 expires_at（epoch 秒）。缺 expires_at 時用 expires_in 自己算。
   function toSession(payload) {
@@ -55,13 +55,6 @@
       });
     }
 
-    // PostgREST 的 select 參數要帶中文欄名 → 必須 URL 編碼（SPEC 10.7 的中文欄名代價）
-    function profileSelect() {
-      return "?select=" + encodeURIComponent(cfg.profile_id_column + "," + cfg.profile_display_column);
-    }
-
-    function profilePath() { return REST + "/" + cfg.profile_table; }
-
     return {
       // 註冊：實測 Confirm email 關掉後**直接回 session** → 註冊即登入，呼叫端不必再打登入
       signup: function (email, password) {
@@ -107,27 +100,6 @@
       // 點信回來後用 URL 帶的 access_token 改密碼（GoTrue 的標準流程：更新 user 就是改密碼）
       updatePassword: function (accessToken, newPassword) {
         return request("PUT", AUTH + "/user", { token: accessToken, body: { password: newPassword } });
-      },
-
-      insertProfile: function (accessToken, userId, displayName) {
-        const body = {};
-        body[cfg.profile_id_column] = userId;
-        body[cfg.profile_display_column] = displayName;
-        return request("POST", profilePath() + "?select=" + encodeURIComponent(cfg.profile_id_column), {
-          token: accessToken,
-          body: body
-        });
-      },
-
-      fetchProfile: function (accessToken, userId) {
-        const filter = encodeURIComponent(cfg.profile_id_column) + "=eq." + userId;
-        return request("GET", profilePath() + profileSelect() + "&" + filter, { token: accessToken })
-          .then(function (r) {
-            if (r.ok && Array.isArray(r.data)) {
-              r.displayName = r.data.length ? r.data[0][cfg.profile_display_column] : null;
-            }
-            return r;
-          });
       },
 
       // 給測試用：直接暴露低層請求

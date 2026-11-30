@@ -433,3 +433,20 @@ Supabase 官方 guide 三頁（`/docs/guides/auth`、`/docs/guides/auth/password
    有域名 → Resend（SMTP 要已驗證域名，550）；沒域名 → 選不卡 IP 白名單的（Mailjet 那類；Brevo 免費卡 Supabase 出口 IP，525）。
 3. **股價資料那條線**（SPEC 第 4 節之後）還沒動，帳號層之外沒有代碼。
 
+## 12. 2026-11-30：頁面定案，並拆掉終端層與 profile 層
+
+託管換成**自己的域名**：`https://zhufacheng.com/` 上 Cloudflare Pages（`git push` 即部署，`zhufacheng.github.io/stock-analysis/` 那站也隨 push 更新）。使用者在瀏覽器確認「我現在可以注冊和登入了」，帳號層在新域名算過關。
+
+同日四條界面裁決（照他的話逐條記，都是單句下達）：
+
+1. 「**頁面請使用全英文**」＋「不要留有像是這種『台股分析工具 · 帳號層（註冊／登入）』的沒用資訊」→ 頁首那行 `.sub` 刪除（連 css 裡已無人用的 `.sub` 規則一起），`<html lang="en">`、`<title>Stock Analysis</title>`，分頁與按鈕改英文（Sign in／Sign up／Forgot password…），**連 `MESSAGES` 的錯誤訊息也全英文**。原始碼註解維持中文（他看頁面不看原始碼）。測試鎖法：掃 `index.html` 先剥掉 `<!-- -->` 再驗有無中文字，並驗 `.sub` 不得加回來。
+2. 「**你的注冊頁面的Display name沒什麽用，刪掉，不需要這個欄位**」→ 這反轉了 10.7 那條「註冊要多一欄名字」的定案。連帶：註冊不再打 `POST /rest/v1/profile`；登入後狀態列從 `Hello, 小美 (a@b.c)` 變成**只有 email**；Confirm email 開著時那條「顯示名稱暫存 → 點驗證信回來補寫」路徑整條消失。
+3. 「**增加一個欄位，是確認密碼的…要和password一致才可以注冊**」→ 註冊頁第三格 `Confirm password`。檢查順序：三欄都要填 → 密碼 ≥ 6 碼 → 兩邊一致；**比對不過完全不打網路**（測試鎖 `/auth/v1/signup` 呼叫數 0，也不寫 localStorage）。邊界要記：GoTrue 的 `POST /signup` **沒有確認密碼這個參數**，這一格是純前端的打字檢查。
+4. 「**沒用的都刪掉**」→ 終端層與 profile 層一起拆（他先前問「終端是誰在用的？」，這層的受眾從沒人點名，三天內也沒人用過）。
+
+**拆掉的東西**：`account.py`、`tests/account_test.py`、`sql/profile.sql`、本機 `auth-session.json`、`.gitignore` 裡的 `auth-session.json` 與 `__pycache__` 項；`js/auth-api.js` 的 `insertProfile`／`fetchProfile`（連 `profileSelect`／`profilePath`／`REST` 常數）；`config.js` 的 `profile_table`／`profile_display_column`／`profile_id_column`／`pending_profile_key`／`site_url`。`site_url` 是順手清掉的：值從頭到尾**沒有任何程式讀它**，內容又停在舊的 `zhufacheng.github.io` 位址，屬過期資訊——Site URL 的真相在 Supabase dashboard（已設成 `https://zhufacheng.com/`）。
+
+**代價（要記）**：這台機器沒有圖形瀏覽器，終端層是助手唯一能自己跑的端對端管道，拆掉之後要重測 GoTrue 行為（token 生命期 3600 秒、refresh 每次輪替、logout 撤銷…）得用 `curl` 或 `node` 現寫。**Supabase 裡的 `profile` 表與它的 RLS policy 沒有動**，裡面的顯示名稱列還在；要清它在 dashboard 跑 `drop table public.profile;`。
+
+**現況檔案**：`index.html`、`css/styles.css`、`js/app.js`、`js/auth-api.js`、`config.js`、`config.local.example.js`、`tests/auth-api.test.js`＋`tests/app-dom.test.js`（`node --test tests/*.test.js` → 23 條全過）。用戶清單與刪除用戶仍然只在 dashboard（公開 key 打 `/auth/v1/admin/*` 實測 401 `no_authorization`）。
+

@@ -8,5 +8,4 @@
 window.STOCK_CONFIG = Object.assign({}, window.STOCK_CONFIG, {
   // supabase_url: "https://别的專案.supabase.co",
   // supabase_public_key: "sb_publishable_…………",
-  // site_url: "http://localhost:8080/stock-analysis/",  // 本機開靜態伺服器時的位址
 });
