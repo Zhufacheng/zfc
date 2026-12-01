@@ -53,9 +53,25 @@ node --test tests/*.test.js     # 不要用 `node --test tests/`，本機 node 2
 看清單與刪人在 dashboard：**Authentication → Users**，該列最右邊 `···` → **Delete user**（不可逆）。
 公開 key 打不了 admin 端點（實測 `GET /auth/v1/admin/users` → **401 `no_authorization`**），要用 API 列／刪用戶得拿**秘密 key**。
 
+## 資料層（2026-12-01 開工：股價與股利）
+
+**一檔股票一個資料夾**，純文字 CSV 進 git、由 Pages 當靜態檔服務（規格與實測依據在 `SPEC.md` 7.1）：
+
+```
+data/
+  2330/
+    price.csv        日期,收盤價                                6,690 列（2000-01-04 ～ 2026-12-01）
+    dividend.csv     日期,現金股利,股票股利,來源,取得日期         45 列（2004-06-14 ～ 2026-09-16）
+```
+
+- **每日顆粒度、只存收盤一欄**（2026-12-01 定案，理由是歷史股價趨勢圖要在網頁上畫）。
+- 一檔的實際落量：`price.csv` **26.6 KB gzip**（≈ 整站現況 13.9 KB 的 2 倍）、`dividend.csv` 355 B gzip。
+- 2330 那兩檔是 2026-12-01 從 Yahoo `chart/2330.TW?period1=0&interval=1d` 實抓的（要帶 `User-Agent`）。财務表 `financial.csv` 暫緩。
+- **掛未決兩條**：`price.csv` 那一欄要**未調整**還是**調整後**收盤（2330 在 2004～2026 有 45 次除息，未調整會看到 45 個跳水點）；`splits.csv`（分割／增資）Yahoo 對 2330 給 **0 筆**，得另找源。
+
 ### 之後（不是缺陷，是範圍外）
 
 - 探測帳號 `probe+…@example.com` 數筆還留在 `auth.users`，要在 dashboard 的 Users 頁刪。
 - 用戶自己不能刪自己（v1 沒有這個指令）。
 - Supabase 裡那張 `profile` 表（顯示名稱）已經沒有程式在用；要清它在 dashboard 跑 `drop table public.profile;`。
-- 股價資料那條線尚未動工（repo 還沒有 `data/`）。
+- 股價資料那條線 2026-12-01 開工（只有 2330 範例兩檔）；其餘個檔、財物表、U1～U4 的畫面都還沒動。
