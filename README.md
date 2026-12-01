@@ -5,7 +5,7 @@ A stock analysis tool designed for long-term investors and value investors.
 ## 帳號層（已部署：<https://zhufacheng.com/>）
 
 只有註冊＋登入＋登出＋我是誰＋忘記密碼。規格與實測依據在 `SPEC.md` 第 10、11 節。
-託管是 **Cloudflare Pages**（`git push` 即部署；`zhufacheng.github.io/stock-analysis` 那站也隨 push 更新）。
+託管是 **Cloudflare Pages**（`git push` 即部署；`zhufacheng.github.io/zfc` 那站也隨 push 更新）。
 純靜態、不跑後端，資料庫與登入用 Supabase（PostgreSQL ＋ GoTrue）。
 頁面上顯示的文字全英文（2026-11-30 定案）。
 
