@@ -263,7 +263,7 @@ Supabase 官方 guide 三頁（`/docs/guides/auth`、`/docs/guides/auth/password
 | **SMTP 服務**（因「忘記密碼入 v1」而變成必要） | **已接 Resend**：帳號開好、API key 已取得（`re_…`，**秘密，不寫進 repo**），本機 2026-11-27 實測 SMTP AUTH **通過**。不綁域名 → 用共享域 `onresend.com`，DNS 一條都不動 | 內建 SMTP 不能用於開放註冊（2 封/小時、只發團隊成員、文件自稱 not meant for production），且實測 `/auth/v1/recover` 對 `@example.com` 直接回「Email address is invalid」。**本專案技術路線是 GitHub Pages，沒有自己的域名**——域名是 sunflower 那條共享主機路線的前提。换 SMTP 只改 dashboard 設定，**不改程式碼** |
 | Supabase 端 SMTP 設定 | **Port 要填 `587`，不是 465**（2026-11-27 實測：填 465 時 `recover` 回 500「Error sending recovery email」）。其餘：Host `smtp.resend.com`、Username `resend`、Password＝那把 key、Sender Email 用 `@onresend.com` 結尾的地址 | Sender Email 的域名必須是 Resend 認可的域名；填 gmail.com 這類會被擋。**Port 的由來見 11.1 的 port 實測表**：Supabase 走「明文連線＋STARTTLS」，465 是隱含 TLS 的 port |
 | **Site URL** | 未設（要設成 `https://zhufacheng.github.io/stock-analysis/`；有 Redirect URLs 清單也加同一個） | 重置信裡的連結導向Site URL；不設則導向 Supabase 預設的 `http://localhost:3000` |
-| 網頁部署位址 | 未定（預計 `zhufacheng.github.io/stock-analysis/`） | repo 名是連字號 `stock-analysis`，本機資料夾是底線 `stock_analysis`，Pages 的網址取 repo 名。CORS 已實測對 `zhufacheng.github.io` 通行（10.6.2） |
+| 網頁部署位址 | `https://zhufacheng.com/`（Cloudflare Pages）；GitHub Pages 那站在 `zhufacheng.github.io/zfc/` | 2026-12-01 repo 與本機資料夾一起改名成 `zfc`（原 `stock-analysis`／`stock_analysis`），`stock-analysis` 只剩工具頁那一層子目錄；Pages 的網址取 repo 名，所以舊的 `zhufacheng.github.io/stock-analysis/` 变 404（無轉址）。CORS 已實測對 `zhufacheng.github.io` 通行（10.6.2） |
 | profile 的 RLS policy 內容 | 未寫。方向已定：`authenticated` 讀寫自己那一筆，`anon` 不給讀 | 開著「新表自動開 RLS」→ 沒 policy 查回 0 列、寫入被擋（10.2） |
 | 建表的 SQL | 分工已定（助手寫 SQL、使用者在 dashboard SQL Editor 貼/run），SQL 本身尚未寫 | 公開 key 不能做 DDL（10.6.1），本機也沒有 psql client |
 
