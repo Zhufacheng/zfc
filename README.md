@@ -60,12 +60,13 @@ node --test tests/*.test.js     # 不要用 `node --test tests/`，本機 node 2
 ```
 data/
   2330/
-    price.csv        日期,收盤價                                6,690 列（2000-01-04 ～ 2026-12-01）
-    dividend.csv     日期,現金股利,股票股利,來源,取得日期         45 列（2004-06-14 ～ 2026-09-16）
+    price.csv        日期,收盤價                        6,690 列（2000-01-04 ～ 2026-12-01）
+    dividend.csv     日期,現金股利,股票股利               45 列（2004-06-14 ～ 2026-09-16）
 ```
 
 - **每日顆粒度、只存收盤一欄**（2026-12-01 定案，理由是歷史股價趨勢圖要在網頁上畫）。
-- 一檔的**實際傳輸量**：`price.csv` **115 KB**、`dividend.csv` 2.1 KB。**Pages 不壓縮 `text/csv`**（實測 `content-encoding` 為空），所以 gzip 數字在這裡不代表落量；同內容副檔名改 `.txt` 就會走 brotli，降到 **25.1 KB**（要拍：`.csv` 還是 `.txt`，見 SPEC 7.1）。对比組：整站 HTML＋CSS＋JS 壓縮後共 13.9 KB。
+- **CSV 裡不寫 `來源`／`取得日期`**（2026-12-01 定案）：整檔同一來源，逐列重複要多付 2.7 倍 raw 換不到東西。溯源看 git 的 commit 時間與 diff，來源記在本檔與 SPEC 7.1。
+- 一檔的**實際傳輸量**：`price.csv` **115 KB**、`dividend.csv` 798 B。**Pages 不壓縮 `text/csv`**（實測 `content-encoding` 為空），所以 gzip 數字在這裡不代表落量；同內容副檔名改 `.txt` 就會走 brotli，降到 **25.1 KB**（要拍：`.csv` 還是 `.txt`，見 SPEC 7.1）。对比組：整站 HTML＋CSS＋JS 壓縮後共 13.9 KB。
 - 2330 那兩檔是 2026-12-01 從 Yahoo `chart/2330.TW?period1=0&interval=1d` 實抓的（要帶 `User-Agent`）。财務表 `financial.csv` 暫緩。
 - **掛未決兩條**：`price.csv` 那一欄要**未調整**還是**調整後**收盤（2330 在 2004～2026 有 45 次除息，未調整會看到 45 個跳水點）；`splits.csv`（分割／增資）Yahoo 對 2330 給 **0 筆**，得另找源。
 
