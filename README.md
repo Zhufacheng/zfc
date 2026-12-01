@@ -1,6 +1,6 @@
-# stock-analysis
+# zfc
 
-A stock analysis tool designed for long-term investors and value investors.
+A stock analysis tool designed for long-term investors and value investors. `zfc` 是上層 repo；`stock-analysis` 是裡面的工具頁（2026-12-01 由 `stock-analysis`／`stock_analysis` 改名，SPEC 14）。
 
 ## 帳號層（已部署：<https://zhufacheng.com/>）
 

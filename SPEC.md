@@ -1,6 +1,6 @@
-# stock-analysis 規格（草案 v0）
+# zfc 規格（草案 v0）
 
-最後更新：2026-11-27。本檔是規格記錄，未決項照實寫「未決定」，不代使用者填。
+最後更新：2026-12-01。本檔是規格記錄，未決項照實寫「未決定」，不代使用者填。第 10～13 節是逐日記錄（當時的位址與已拆的層照原文保留），現況看第 14 節與 README。
 
 ## 1. 定位
 
@@ -177,7 +177,7 @@ v1 帳號層要做**五件事**：註冊（**email＋密碼＋顯示名稱**）�
 
 - `https://supabase.co/` → **HTTP 307**（跳 www），`https://api.supabase.com/` → **HTTP 404**（根路徑無資源，但可達）→ 本機對外 443 到 Supabase 正常，終端層可用 `python3` 直打。
 - **`*.supabase.co` 沒有萬用 DNS 解析**：假專案名 `abcdefghijklmnopqrstuvwxyz.supabase.co` 回 **NXDOMAIN**（`curl: (6) Could not resolve host`）→ 沒有專案代碼就連不過去，**專案代碼是动工前提**。
-- `https://zhufacheng.github.io/` → **HTTP 200**（user site 已存在）。本專案上線後的位置預計是 `zhufacheng.github.io/stock-analysis/`（未定，見 10.7）。
+- `https://zhufacheng.github.io/` → **HTTP 200**（user site 已存在）。本專案現行位址是 `https://zhufacheng.com/`（Cloudflare Pages），GitHub Pages 那站在 `zhufacheng.github.io/zfc/`（見 10.7、14）。
 - 本機可用 runtime：`python3` 3.12.3、`node` v22.23.5、`php`（`~/.local/bin` 的 static binary）。**沒有** `sqlite3` CLI、`mysql` client、`docker`。
 - 本機**沒有圖形瀏覽器** → 網頁層的實際渲染只能由使用者的瀏覽器驗證。
 
@@ -249,23 +249,23 @@ Supabase 官方 guide 三頁（`/docs/guides/auth`、`/docs/guides/auth/password
 
 | 項目 | 定案 | 連帶要求 |
 |---|---|---|
-| 註冊欄位 | email＋密碼＋顯示名稱 | 要 `public.profile` 表＋RLS policy（見 10.1、10.4） |
-| 欄位命名 | **中文欄名**（與第 7 節的 CSV 表一致） | Postgres 識別符**必須包雙引號且大小寫敏感**：`"顯示名稱"`。SQL、PostgREST 的 `select=` 參數、JS 端都要照樣帶引號，漏一個就查不到欄位 |
-| email 確認 | **關掉**（dashboard 關並存檔，實測 `mailer_autoconfirm: true`） | 註冊即登入，无「要看信」狀態；代價是 email 未驗證，打錯不會被發現 |
+| 註冊欄位 | email＋密碼＋**確認密碼**（2026-11-30 刪掉顯示名稱、加確認密碼，見 12） | 確認密碼是**純前端的打字檢查**，GoTrue 的 `signup` 只吃 email＋password；`public.profile` 表連同這層已退役（12） |
+| 欄位命名 | ~~**中文欄名**（與第 7 節的 CSV 表一致）~~ **已退役**：中文欄名是 `profile` 的 `"顯示名稱"` 欄，那層 2026-11-30 拆掉（見 12） | Postgres 識別符**必須包雙引號且大小寫敏感**：`"顯示名稱"`。SQL、PostgREST 的 `select=` 參數、JS 端都要照樣帶引號，漏一個就查不到欄位——股價那條線選中文欄名時這條照舊適用 |
+| email 確認 | **開著**（2026-11-30 起開放註冊要收信驗證，見 README「一次性設定」；2026-11-27 曾關掉，實測 `mailer_autoconfirm: true`） | 開著＝註冊即送信、點連結回來才算登入（URL 帶 `type=signup`）；關掉才是「註冊即登入、无『要看信』狀態」 |
 | 忘記密碼 | **納入 v1**（第五件事） | → SMTP 需求回來，見下方未決點 |
-| 終端身分檔 | **repo 內 gitignored 檔**（暫名 `auth-session.json`） | 要**可寫回**（refresh 每次輪替，見 10.6.2）；要進 `.gitignore` 免得 token 進 git；路徑走相對 repo，符合「clone 即用、不要機器專屬絕對路徑」的慣例 |
+| 終端身分檔 | ~~**repo 內 gitignored 檔**（`auth-session.json`）~~ **已退役**：終端層 2026-11-30 整層拆掉（見 12） | 要**可寫回**（refresh 每次輪替，見 10.6.2）；要進 `.gitignore` 免得 token 進 git；路徑走相對 repo，符合「clone 即用、不要機器專屬絕對路徑」的慣例 |
 | 前端登出 | **真打 `/logout`** | 順序＝**先清本地 → 再打 `/logout`**（實測：打完舊 access token 立刻 403 `session_not_found`，refresh 一併作廢） |
 
 **還未決**
 
 | 項目 | 現況 | 為什麼重要 |
 |---|---|---|
-| **SMTP 服務**（因「忘記密碼入 v1」而變成必要） | **已接 Resend**：帳號開好、API key 已取得（`re_…`，**秘密，不寫進 repo**），本機 2026-11-27 實測 SMTP AUTH **通過**。不綁域名 → 用共享域 `onresend.com`，DNS 一條都不動 | 內建 SMTP 不能用於開放註冊（2 封/小時、只發團隊成員、文件自稱 not meant for production），且實測 `/auth/v1/recover` 對 `@example.com` 直接回「Email address is invalid」。**本專案技術路線是 GitHub Pages，沒有自己的域名**——域名是 sunflower 那條共享主機路線的前提。换 SMTP 只改 dashboard 設定，**不改程式碼** |
-| Supabase 端 SMTP 設定 | **Port 要填 `587`，不是 465**（2026-11-27 實測：填 465 時 `recover` 回 500「Error sending recovery email」）。其餘：Host `smtp.resend.com`、Username `resend`、Password＝那把 key、Sender Email 用 `@onresend.com` 結尾的地址 | Sender Email 的域名必須是 Resend 認可的域名；填 gmail.com 這類會被擋。**Port 的由來見 11.1 的 port 實測表**：Supabase 走「明文連線＋STARTTLS」，465 是隱含 TLS 的 port |
+| **SMTP 服務**（因「忘記密碼入 v1」而變成必要） | **現用 Resend**：帳號開好、API key 已取得（`re_…`，**秘密，不寫進 repo**），本機 2026-11-27 實測 SMTP AUTH **通過**。2026-11-27 沒域名時用共享域 `onresend.com`；**2026-11-30 起寄件人是 `noreply@zhufacheng.com`**（自有域名上線，DNS 記錄見 README「一次性設定」第 3 條） | 內建 SMTP 不能用於開放註冊（2 封/小時、只發團隊成員、文件自稱 not meant for production），且實測 `/auth/v1/recover` 對 `@example.com` 直接回「Email address is invalid」。**本專案已有自己的域名 `zhufacheng.com`（2026-11-30）**，SPF／DKIM／DMARC 照 README 那條逐條維護；换 SMTP 只改 dashboard 設定，**不改程式碼** |
+| Supabase 端 SMTP 設定 | **Port 要填 `587`，不是 465**（2026-11-27 實測：填 465 時 `recover` 回 500「Error sending recovery email」）。其餘：Host `smtp.resend.com`、Username `resend`、Password＝那把 key、Sender Email **現用 `noreply@zhufacheng.com`**（2026-11-27 還沒域名時是 `@onresend.com`） | Sender Email 的域名必須是 Resend 認可的域名；填 gmail.com 這類會被擋。**Port 的由來見 11.1 的 port 實測表**：Supabase 走「明文連線＋STARTTLS」，465 是隱含 TLS 的 port |
 | **Site URL** | **已設 `https://zhufacheng.com/`**（2026-11-30；有 Redirect URLs 清單也加同一個） | 重置信裡的連結導向Site URL；不設則導向 Supabase 預設的 `http://localhost:3000` |
 | 網頁部署位址 | `https://zhufacheng.com/`（Cloudflare Pages）；GitHub Pages 那站在 `zhufacheng.github.io/zfc/` | 2026-12-01 repo 與本機資料夾一起改名成 `zfc`（原 `stock-analysis`／`stock_analysis`），`stock-analysis` 只剩工具頁那一層子目錄；Pages 的網址取 repo 名，所以舊的 `zhufacheng.github.io/stock-analysis/` 变 404（無轉址）。CORS 已實測對 `zhufacheng.github.io` 通行（10.6.2） |
-| profile 的 RLS policy 內容 | 未寫。方向已定：`authenticated` 讀寫自己那一筆，`anon` 不給讀 | 開著「新表自動開 RLS」→ 沒 policy 查回 0 列、寫入被擋（10.2） |
-| 建表的 SQL | 分工已定（助手寫 SQL、使用者在 dashboard SQL Editor 貼/run），SQL 本身尚未寫 | 公開 key 不能做 DDL（10.6.1），本機也沒有 psql client |
+| profile 的 RLS policy 內容 | **已退役**：policy 寫好並驗收過（11），2026-11-30 連 profile 層一起拆（12）。Supabase 裡那張表與它的 policy 是孤兒表，要清在 dashboard 跑 `drop table public.profile;` | 開著「新表自動開 RLS」→ 沒 policy 查回 0 列、寫入被擋（10.2）——股價那條線建新表時這條照舊適用 |
+| 建表的 SQL | 分工已定（助手寫 SQL、使用者在 dashboard SQL Editor 貼/run）。原 `sql/profile.sql` 已隨 profile 層刪除（12），**repo 目前沒有 `sql/`**；股價那條線的表尚未設計 | 公開 key 不能做 DDL（10.6.1），本機也沒有 psql client |
 
 ### 10.8 商用化拍板（2026-11-27，使用者三題逐項拍板）
 
@@ -549,5 +549,33 @@ Supabase 官方 guide 三頁（`/docs/guides/auth`、`/docs/guides/auth/password
 **測試**：`tests/account-dom.test.js` 新增兩條（分頁列只剩兩格且 `btn-recover` 位於送出鈕之後；點它切到 `panel-recover` 且那張表單送出真的打 `/auth/v1/recover`）、`tests/session-bar-dom.test.js` 的連結斷言由 3 顆改成 2 顆並加 `doesNotMatch(/tab=recover/)`。總數 **39 條全過**（前輪 37）。
 
 **踩過的測試假敗**：`#btn-recover` 同時是 HTML 節點與 `.tab` 節點，假 DOM parser 為它建了兩個物件，JS 藏的那顆測不到 → 改成同一 id 沿用既有節點。
+
+## 14. 2026-12-01：上層改名 `zfc`（repo＋本機資料夾）
+
+使用者原話：「**幫我把github專案的最上面一層改成zfc，本地的目錄也從stock_analysis改成zfc，因爲zfc下面有stock-analysis了**」
+
+**動機**：`stock-analysis` 從 2026-11-30 起是**站體裡工具頁那一層**的名字（`/stock-analysis/`，見 13），上層容器再叫同名會撞——上層是容器，底下要放首頁＋`account/`＋多個工具。
+
+**改動**：
+
+| 項目 | 前 | 後 |
+|---|---|---|
+| GitHub repo | `Zhufacheng/stock-analysis` | `Zhufacheng/zfc`（`PATCH /repos/Zhufacheng/stock-analysis` body `{"name":"zfc"}` → **HTTP 200**） |
+| 本機資料夾 | `~/workspace/stock_analysis` | `~/workspace/zfc` |
+| `origin` | `https://github.com/Zhufacheng/stock-analysis.git` | `https://github.com/Zhufacheng/zfc.git` |
+
+repo 描述、public 屬性、預設分支 `main` 都沒有動。目錄層級前後相同：`index.html`／`account/`／`stock-analysis/`／`css/`／`js/`／`tests/`。
+
+**代碼只動了一處都沒有**：repo 內所有 `stock-analysis` 字串都是**工具頁的路徑或標題**（首頁入口連結、`?next=%2Fstock-analysis%2F`、工具頁 `h1`、假 DOM 測試的檔案清單與路徑斷言），照舊。改的只有 README 與本檔裡「用 repo 名組出來的網址」。
+
+**已驗（push 後實查，2026-12-01）**：
+
+- **GitHub Pages 站跟著 repo 名走**：`zhufacheng.github.io/zfc/` → 200、`<title>zhufacheng</title>`；`zhufacheng.github.io/zfc/stock-analysis/` → 200、`<title>Stock Analysis</title>`。
+- **舊網址不轉址**：`zhufacheng.github.io/stock-analysis/` 與 `…/stock-analysis/stock-analysis/`（13 那節實查過的兩條）改名後都 **404**。
+- **Cloudflare Pages 的 push 觸發不受 repo 改名影響**：改名後推 `3204fa1`，約 60 秒後 `zhufacheng.com/README.md` 就是新內容；`zhufacheng.com/` 與 `/stock-analysis/` 都 200、title 分別是 `zhufacheng` 與 `Stock Analysis`。本機沒有 Cloudflare API token，這條是用真實 push 驗的，沒查 project 設定裡的 repo 名。
+- 本機 `node --test "tests/*.js"` 在改名後的路徑下 **39 條全過**（測試檔的路徑斷言全是 repo 內相對路徑，沒有寫死 `stock_analysis`）。
+- **Site URL 不動**：它在 Supabase 那側，值是 `https://zhufacheng.com/`，與 repo 名無關，所以重置信與註冊信的落點不受改名影響。
+
+**代價（要記）**：舊的 GitHub Pages 網址沒有轉址，改名前抄下 `zhufacheng.github.io/stock-analysis/` 的外部連結會 404；`zhufacheng.com` 這條完全不受影響。VS Code 若開的是舊路徑 `~/workspace/stock_analysis`，要重新開 `~/workspace/zfc`。
 
 
