@@ -216,7 +216,9 @@ test("已登入（session 有 user_id）：拉清單、清單列顯示代碼＋�
   assert.strictEqual(rows.length, 1);
   assert.match(rowText(rows[0]), /2330 臺積電/);
   assert.strictEqual(rows[0].children.length, 2, "清單列只有名稱＋Remove（added 時間不顯示，2026-12-02 裁決）");
-  assert.ok(rowButton(rows[0], "Remove"), "清單列要有 Remove 鈕");
+  const removeBtn = rowButton(rows[0], "Remove");
+  assert.ok(removeBtn, "清單列要有 Remove 鈕");
+  assert.match(removeBtn.className, /row-end/, "Remove 要靠最右（margin-left:auto）");
 
   typeQuery(p, "2330");
   const r = resultRows(p)[0];

@@ -120,7 +120,7 @@
       const li = el("li");
       // 不顯示 added 時間（2026-12-02 使用者裁決）；added_at 欄仍在表裡，排序還在用
       li.appendChild(el("span", "stock-name", s ? r.code + " " + s.name : r.code));
-      const btn = el("button", "small", "Remove");
+      const btn = el("button", "small row-end", "Remove");
       btn.type = "button";
       btn.addEventListener("click", function () { removeStock(r.code); });
       li.appendChild(btn);

@@ -96,6 +96,8 @@ button,
 .stock-results .stock-name { font-weight: 600; }
 .stock-results .following-tag { color: var(--ok); font-size: .9rem; }
 button.small { padding: .2rem .7rem; font-size: .85rem; }
+/* 清單列的 Remove 靠最右（2026-12-02 使用者裁決）：flex 列尾 */
+.stock-results .row-end { margin-left: auto; }
 
 .msg { min-height: 1.5em; font-size: .9rem; margin-top: 1rem; }
 .msg.ok { color: var(--ok); }
