@@ -94,6 +94,8 @@ button,
 .stock-results li:first-child { border-top: 0; }
 .stock-results li.hint { border-top: 0; padding-top: .25rem; margin: 0; }
 .stock-results .stock-name { font-weight: 600; }
+/* 名稱改成連結後（SPEC 15.6），外觀保持跟純文字一樣 */
+.stock-results a.stock-name { color: inherit; text-decoration: none; }
 .stock-results .following-tag { color: var(--ok); font-size: .9rem; }
 button.small { padding: .2rem .7rem; font-size: .85rem; }
 /* 清單列的 Remove 靠最右（2026-12-02 使用者裁決）：flex 列尾 */

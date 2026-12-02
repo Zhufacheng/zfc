@@ -52,6 +52,9 @@
     });
   }
 
+  // 個股詳情頁（SPEC 15.6）：單一個靜態頁＋query 參數
+  function stockUrl(c) { return "/stock-analysis/stock/?code=" + encodeURIComponent(c); }
+
   // ---- 狀態 ----
   let stocks = [];     // [{code, name}]，來自 stock-list.json
   let following = {};  // code -> added_at（服务器的列；剛加的暫用本機時間）
@@ -84,7 +87,10 @@
     }
     hits.forEach(function (s) {
       const li = el("li");
-      li.appendChild(el("span", "stock-name", s.code + " " + s.name));
+      // 名稱是連結→個股詳情頁（SPEC 15.6）；Add／Following 照舊
+      const nameLink = el("a", "stock-name", s.code + " " + s.name);
+      nameLink.href = stockUrl(s.code);
+      li.appendChild(nameLink);
       if (following[s.code] !== undefined) {
         li.appendChild(el("span", "following-tag", "Following"));
       } else {
@@ -119,7 +125,9 @@
       const s = stocks.filter(function (x) { return x.code === r.code; })[0];
       const li = el("li");
       // 不顯示 added 時間（2026-12-02 使用者裁決）；added_at 欄仍在表裡，排序還在用
-      li.appendChild(el("span", "stock-name", s ? r.code + " " + s.name : r.code));
+      const nameLink = el("a", "stock-name", s ? r.code + " " + s.name : r.code);
+      nameLink.href = stockUrl(r.code);
+      li.appendChild(nameLink);
       const btn = el("button", "small row-end", "Remove");
       btn.type = "button";
       btn.addEventListener("click", function () { removeStock(r.code); });

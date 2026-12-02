@@ -172,6 +172,7 @@ test("搜尋比對規則：代碼前綴、名稱子串、無匹配、空輸入",
   assert.strictEqual(resultRows(p).length, 1);
   assert.match(rowText(resultRows(p)[0]), /2330 臺積電/);
   assert.ok(rowButton(resultRows(p)[0], "Add"), "未加入時是 Add 鈕");
+  assert.strictEqual(resultRows(p)[0].children[0].href, "/stock-analysis/stock/?code=2330", "名稱連結到個股詳情頁");
 
   typeQuery(p, "23"); // 代碼前綴
   assert.strictEqual(resultRows(p).length, 1);
@@ -216,6 +217,7 @@ test("已登入（session 有 user_id）：拉清單、清單列顯示代碼＋�
   assert.strictEqual(rows.length, 1);
   assert.match(rowText(rows[0]), /2330 臺積電/);
   assert.strictEqual(rows[0].children.length, 2, "清單列只有名稱＋Remove（added 時間不顯示，2026-12-02 裁決）");
+  assert.strictEqual(rows[0].children[0].href, "/stock-analysis/stock/?code=2330", "清單名稱也要連結到個股詳情頁");
   const removeBtn = rowButton(rows[0], "Remove");
   assert.ok(removeBtn, "清單列要有 Remove 鈕");
   assert.match(removeBtn.className, /row-end/, "Remove 要靠最右（margin-left:auto）");

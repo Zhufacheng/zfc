@@ -60,7 +60,8 @@ node --test tests/*.test.js     # 不要用 `node --test tests/`，本機 node 2
 - **搜尋範圍＝库里已有的個股**（2026-12-02 定案）：清單檔 `data/stock-list.json`（現 2330、5534）。**新增個股資料夾的同一個 commit 要在這份 JSON 加一行**（Pages 沒有 build 步驟，手動維護）。比對規則：代碼前綴或中文名含子串。
 - **清單存 Supabase**：`public.watchlist`（`user_id`＋`code`＋`added_at`，primary key `(user_id, code)`），RLS 三條 policy 只讓本人讀寫自己的列。建表 SQL 在 `sql/watchlist.sql`（冪等），分工照舊：**助手寫 SQL、使用者在 dashboard 的 SQL Editor 貼著跑**。
 - **登入門檻**：搜尋公開；Add／Remove／看自己的清單要登入（未登入按 Add 跳 `/account/?tab=signin&next=…`）。
-- 清單以**代碼**為準，名稱顯示時才對 `stock-list.json`；清單項目目前點下去不會到個股頁（個股詳情／圖表頁未動工）。
+- 清單以**代碼**為準，名稱顯示時才對 `stock-list.json`。
+- **個股詳情頁第一版**（SPEC 15.6）：搜尋結果與清單的股票名稱是連結，指向 `/stock-analysis/stock/?code=<code>`；目前只顯示代碼＋中文名＋左上角返回鈕（回工具頁），股價／股利內容未動工。
 
 ## 資料層（2026-12-01 開工：股價與股利）
 

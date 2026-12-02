@@ -653,6 +653,19 @@ alter table public.watchlist enable row level security;
 使用者原話：「**可以了，My watchlist 不要顯示added 2026-12-02 這種added時間。并且我sign out的時候my watch list還會顯示我賬號的watch list，應該要看不到該賬號的watch list才對。**」
 
 1. **不顯示加入時間**：清單列只留 `代碼 名稱`＋Remove。`added_at` 欄**保留在表裡**（清單排序還在用它），只是不畫出來；`fmtDate()` 與 `.watchlist-meta` CSS 連帶刪。
-2. **登出後清單要收掉**：根因是 `session-bar.js`（登出清身分）與 `watchlist.js`（清單顯示）兩支 IIFE **互不通氣**——登出只清了 localStorage 與右上角那條，清單區停在最後一次渲染的列。修法：session-bar 在三個清身分的地方（登出、whoami 403、refresh 失敗）發 `window` 事件 `stock-session-cleared`，watchlist 聽事件重跑 `initSession()`（重讀 session＝null → 未登入提示、清掉清單列）。**首頁與工具頁同修**（session-bar 是兩頁共用）。測試 52 條全過。
+2. **登出後清單要收掉**：根因是 `session-bar.js`（登出清身分）與 `watchlist.js`（清單顯示）兩支 IIFE **互不通氣**——登出只清了 localStorage 與右上角那條，清單區停在最後一次渲染的列。修法：session-bar 在三個清身分的地方（登出、whoami 403、refresh 失敗）發 `window` 事件 `stock-session-cleared`，watchlist 聽事件重跑 `initSession()`（重讀 session＝null → 未登入提示、清掉清單列）。**首頁與工具頁同修**（session-bar 是兩頁共用）。
+3. **Remove 靠最右**（同日第三條裁決）：清單列按鈕加 `.row-end`（flex `margin-left:auto`）；搜尋結果的 Add 位置不變。
+
+### 15.6 同日：個股詳情頁第一版（stub）
+
+使用者原話：「**下一步，我希望點擊find a stock裏面的搜尋到的股票或是my watch list裏面的股票，可以跳轉到一個新的頁面，是顯示這檔股票的詳細訊息的，目前你就先顯示股票名稱和代號，左上角新增一個返回按鈕回到原本頁面。**」
+
+- **URL**：`/stock-analysis/stock/?code=<code>`——單一個靜態頁＋query 參數（Pages 沒有 build 步驟，做不出每個股票一個目錄）。
+- **點的是列上股票名稱那一段**（搜尋結果與清單的名稱都改成 `<a>`）；`Add`／`Remove` 按鈕功能不變。
+- **返回鈕＝連結回工具頁** `/stock-analysis/`（**助手推導、未經他點名**）：不用 `history.back()`，直接開這個網址也有回頭路；這流程的「原本頁面」就是工具頁。
+- **第一版內容**：代碼＋中文名（查 `stock-list.json`，`document.title` 也跟著換）＋返回鈕；**沒有登入列**（內容是公開資料）。
+- **代碼不在库里**（理論上不會，搜尋與清單都只回库裡的）→ 只顯示代碼＋`This stock is not in the database yet.`；沒有 `?code=` → `No stock selected.`。
+- 檔案：`stock-analysis/stock/index.html`、`js/stock.js`、`tests/stock-page-dom.test.js`（5 條）；`watchlist.js` 名稱從 `<span>` 改 `<a>`（CSS 補 `a.stock-name { color:inherit; text-decoration:none }`）。取代 15 節「清單項目點下去不到個股頁」那條。
+- 掛未決：詳情頁的「詳細訊息」內容（股價圖表、股利、估值＝U1／U2 本體）、範圍。
 
 
