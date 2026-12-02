@@ -2,7 +2,8 @@
    ＋15.9 準星與高低點＋15.10 十字準星讀數改到軸欄、極值點旁標價
    ＋15.11 準星讀數加黃底蓋住舊軸標籤＋15.12 開頁預設最新 3 個月
    ＋15.13 圖上方 High 綠字／Low 紅字＋15.14 圖下方股利清單（最新在上）
-   ＋15.15 股利默認只露 7 筆、Show all 展開全部）
+   ＋15.15 股利默認只露 7 筆、Show all 展開全部
+   ＋15.16 同一顆鈕變開關：展開後 Show less，再點收回 7 筆）
    靜態頁：讀 URL 的 ?code=，中文名查 /data/stock-list.json，
    歷史收盤讀 /data/<code>_<name>/price.csv（欄位：日期,收盤價）。
    圖表是手繪 SVG：零依賴、零 build（Pages build command 是空的，
@@ -128,16 +129,23 @@
           }
           divEl.appendChild(li);
         });
-        if (rows.length > DIV_FIRST) divExpand.hidden = false;
+        // 超過 7 筆才出鈕；初態字樣跟 HTML 靜態的 "Show all" 一致（15.16 起它變開關）
+        if (rows.length > DIV_FIRST) { divExpand.hidden = false; divExpand.textContent = "Show all"; }
       })
       .catch(function () { divNote.textContent = "No dividend data."; });
   }
 
-  // Show all：把收起來的股利列全展開，然後自己收掉（15.15）
-  divExpand.addEventListener("click", function () {
-    for (let i = 0; i < divEl.children.length; i++) divEl.children[i].className = "";
-    divExpand.hidden = true;
-  });
+  // Show all／Show less：股利清單的開關（15.15 只展開；15.16 加收回）
+  let divOpen = false;
+  function setDivExpanded(open) {
+    divOpen = open;
+    for (let i = 0; i < divEl.children.length; i++) {
+      divEl.children[i].className = (open || i < DIV_FIRST) ? "" : "d-more";
+    }
+    divExpand.hidden = false; // 收放都是這顆鈕的事，出現後不收回
+    divExpand.textContent = open ? "Show less" : "Show all";
+  }
+  divExpand.addEventListener("click", function () { setDivExpanded(!divOpen); });
 
   // price.csv 首列是表頭；日期,收盤價；壞列跳過
   function parseCsv(text) {

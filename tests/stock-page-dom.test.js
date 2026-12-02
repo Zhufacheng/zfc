@@ -446,17 +446,24 @@ test("股利：5534 默認只露 7 筆、最新在最上（2026-08-25 Cash 5.06�
   assert.strictEqual(p.els["dividends-expand"].hidden, false);
 });
 
-test("股利：Show all 展開全部、順序不變、鈕自己收掉", async function () {
+test("股利：Show all 展開全部、Show less 收回 7 筆（開關）", async function () {
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
   const n = dividendRows("2330");
   assert.strictEqual(divVisible(p).length, 7);
+  assert.strictEqual(p.els["dividends-expand"].textContent, "Show all", "初態字樣");
   p.els["dividends-expand"].dispatch("click");
   assert.strictEqual(divVisible(p).length, n, "展開後全部露出");
   assert.strictEqual(p.els["dividends"].children.length, n, "列數不變");
-  assert.strictEqual(p.els["dividends-expand"].hidden, true, "展開後鈕收掉");
+  assert.strictEqual(p.els["dividends-expand"].hidden, false, "展開後鈕還在（15.16）");
+  assert.strictEqual(p.els["dividends-expand"].textContent, "Show less", "展開後變 Show less");
   assert.strictEqual(divDate(p, 0), "2026-09-16", "順序不變，最新仍在最上");
   assert.strictEqual(divDate(p, n - 1), "2004-06-14", "最舊仍在底");
+  p.els["dividends-expand"].dispatch("click");
+  assert.strictEqual(divVisible(p).length, 7, "收回後回到 7 筆");
+  assert.strictEqual(p.els["dividends-expand"].textContent, "Show all", "收回後變回 Show all");
+  assert.strictEqual(divDate(p, 0), "2026-09-16", "收回後順序仍不變");
+  assert.strictEqual(p.els["dividends"].children[n - 1].className, "d-more", "第 8 筆起又收起來");
 });
 
 test("股利：檔不存在 → No dividend data.，不列清單、無 Show all 鈕；圖表不受影響", async function () {
