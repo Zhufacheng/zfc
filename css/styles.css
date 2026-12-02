@@ -95,7 +95,6 @@ button,
 .stock-results li.hint { border-top: 0; padding-top: .25rem; margin: 0; }
 .stock-results .stock-name { font-weight: 600; }
 .stock-results .following-tag { color: var(--ok); font-size: .9rem; }
-.stock-results .watchlist-meta { color: var(--muted); font-size: .8rem; flex: 1; text-align: right; }
 button.small { padding: .2rem .7rem; font-size: .85rem; }
 
 .msg { min-height: 1.5em; font-size: .9rem; margin-top: 1rem; }

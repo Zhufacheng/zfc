@@ -84,6 +84,10 @@ function loadPage(page, opts) {
     document: document,
     location: { hash: o.hash || "", search: o.search || "",
                 replace: function (to) { replaced.push(to); } },
+    // session-bar 清身分時發 stock-session-cleared（SPEC 15.5）；這組測試不載入 watchlist.js，no-op 即可
+    Event: function (type) { return { type: type }; },
+    addEventListener: function () {},
+    dispatchEvent: function () {},
     localStorage: {
       getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
       setItem: function (k, v) { store[k] = String(v); },

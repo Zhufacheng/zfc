@@ -648,4 +648,11 @@ alter table public.watchlist enable row level security;
 - **瀏覽器驗收歸他**：本機沒有圖形瀏覽器；搜尋、Add／Remove 的真實行為由他的瀏覽器定案。
 - 掛未決（這輪不做）：登入回來記得要加哪檔（深連結）、搜尋範圍擴大到全市場（要 代碼→中文名 清單，台交所官方網域本機 NXDOMAIN，來源未定）、個股詳情頁（圖表）。
 
+### 15.5 同日兩條裁決（瀏覽器驗收後）
+
+使用者原話：「**可以了，My watchlist 不要顯示added 2026-12-02 這種added時間。并且我sign out的時候my watch list還會顯示我賬號的watch list，應該要看不到該賬號的watch list才對。**」
+
+1. **不顯示加入時間**：清單列只留 `代碼 名稱`＋Remove。`added_at` 欄**保留在表裡**（清單排序還在用它），只是不畫出來；`fmtDate()` 與 `.watchlist-meta` CSS 連帶刪。
+2. **登出後清單要收掉**：根因是 `session-bar.js`（登出清身分）與 `watchlist.js`（清單顯示）兩支 IIFE **互不通氣**——登出只清了 localStorage 與右上角那條，清單區停在最後一次渲染的列。修法：session-bar 在三個清身分的地方（登出、whoami 403、refresh 失敗）發 `window` 事件 `stock-session-cleared`，watchlist 聽事件重跑 `initSession()`（重讀 session＝null → 未登入提示、清掉清單列）。**首頁與工具頁同修**（session-bar 是兩頁共用）。測試 52 條全過。
+
 

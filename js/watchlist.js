@@ -97,12 +97,6 @@
     });
   }
 
-  function fmtDate(iso) {
-    const d = new Date(iso);
-    const p = function (n) { return (n < 10 ? "0" : "") + n; };
-    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
-  }
-
   function renderWatchlist() {
     const ul = $("watchlist-rows");
     const guest = $("watchlist-guest");
@@ -124,8 +118,8 @@
     rows.forEach(function (r) {
       const s = stocks.filter(function (x) { return x.code === r.code; })[0];
       const li = el("li");
+      // 不顯示 added 時間（2026-12-02 使用者裁決）；added_at 欄仍在表裡，排序還在用
       li.appendChild(el("span", "stock-name", s ? r.code + " " + s.name : r.code));
-      li.appendChild(el("span", "watchlist-meta", "added " + fmtDate(r.added_at)));
       const btn = el("button", "small", "Remove");
       btn.type = "button";
       btn.addEventListener("click", function () { removeStock(r.code); });
@@ -216,18 +210,24 @@
     });
   }
 
+  function initSession() {
+    const s = loadSession();
+    if (!s) { session = null; following = {}; renderAll(); return; }
+    if (globalThis.StockAuth.isExpired(s, cfg.refresh_skew_seconds)) {
+      auth.refresh(s.refresh_token).then(function (r) {
+        if (!r.ok || !r.session) { clearSession(); session = null; following = {}; renderAll(); msg("Session expired. Please sign in again.", "err"); return; }
+        saveSession(r.session);
+        ready(r.session);
+      });
+    } else {
+      ready(s);
+    }
+  }
+
   $("stock-q").addEventListener("input", renderResults);
+  // session-bar 清身分時發這支事件（登出／whoami 403／refresh 失敗）→ 清單立刻收掉（SPEC 15.5）
+  window.addEventListener("stock-session-cleared", initSession);
 
   loadStocks();
-  const s = loadSession();
-  if (!s) { renderAll(); return; }
-  if (globalThis.StockAuth.isExpired(s, cfg.refresh_skew_seconds)) {
-    auth.refresh(s.refresh_token).then(function (r) {
-      if (!r.ok || !r.session) { clearSession(); session = null; renderAll(); msg("Session expired. Please sign in again.", "err"); return; }
-      saveSession(r.session);
-      ready(r.session);
-    });
-  } else {
-    ready(s);
-  }
+  initSession();
 })();

@@ -31,6 +31,11 @@
     $("auth-user").hidden = !on;
   }
 
+  // 身分被清掉時通知同頁的其他模組（watchlist.js 聽這支，SPEC 15.5）
+  function notifySessionCleared() {
+    window.dispatchEvent(new Event("stock-session-cleared"));
+  }
+
   function showWho(session) {
     $("who-text").textContent = "Loading…";
     setSignedIn(true);
@@ -38,6 +43,7 @@
       if (!r.ok) {
         clearSession();
         setSignedIn(false);
+        notifySessionCleared();
         msg(r.status === 403 ? "Please sign in again." : "Cannot reach Supabase.", "err");
         return;
       }
@@ -57,6 +63,7 @@
     const s = loadSession();
     clearSession();
     setSignedIn(false);
+    notifySessionCleared();
     if (!s) { msg("You are not signed in.", "ok"); return; }
     msg("Signing out…");
     client.logout(s.access_token).then(function (r) {
@@ -71,7 +78,7 @@
   // access token 只有 3600 秒（實測）→ 過期先刷新；refresh 會換新 refresh_token，必須寫回
   if (globalThis.StockAuth.isExpired(s, cfg.refresh_skew_seconds)) {
     client.refresh(s.refresh_token).then(function (r) {
-      if (!r.ok || !r.session) { clearSession(); setSignedIn(false); msg("Session expired. Please sign in again.", "err"); return; }
+      if (!r.ok || !r.session) { clearSession(); setSignedIn(false); notifySessionCleared(); msg("Session expired. Please sign in again.", "err"); return; }
       saveSession(r.session);
       showWho(r.session);
     });

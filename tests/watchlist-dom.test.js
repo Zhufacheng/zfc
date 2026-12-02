@@ -88,10 +88,14 @@ function loadPage(opts) {
   };
   const calls = [];
   const store = Object.assign({}, o.storage);
+  const eventListeners = {};
   const sandbox = {
     console: console,
     document: document,
     location: { hash: o.hash || "", search: o.search || "", replace: function (to) { nav.push(to); } },
+    Event: function (type) { return { type: type }; },
+    addEventListener: function (t, fn) { (eventListeners[t] = eventListeners[t] || []).push(fn); },
+    dispatchEvent: function (ev) { (eventListeners[ev.type] || []).slice().forEach(function (fn) { fn(ev); }); },
     localStorage: {
       getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
       setItem: function (k, v) { store[k] = String(v); },
@@ -211,8 +215,7 @@ test("已登入（session 有 user_id）：拉清單、清單列顯示代碼＋�
   const rows = watchlistRows(p);
   assert.strictEqual(rows.length, 1);
   assert.match(rowText(rows[0]), /2330 臺積電/);
-  const meta = rows[0].children.filter(function (c) { return c.className === "watchlist-meta"; })[0];
-  assert.match(meta.textContent, /^added \d{4}-\d{2}-\d{2}$/, "日期是 YYYY-MM-DD（當地時區）");
+  assert.strictEqual(rows[0].children.length, 2, "清單列只有名稱＋Remove（added 時間不顯示，2026-12-02 裁決）");
   assert.ok(rowButton(rows[0], "Remove"), "清單列要有 Remove 鈕");
 
   typeQuery(p, "2330");
@@ -295,6 +298,18 @@ test("session 過期：先刷新、寫回新 token，清單照拉", async functi
   const gets = p.calls.filter(function (c) { return c.method === "GET" && c.url.indexOf("/rest/v1/watchlist") >= 0; });
   assert.strictEqual(gets.length, 1, "刷新完要拉到清單");
   assert.strictEqual(gets[0].init.headers.Authorization, "Bearer A2");
+});
+
+test("登出：事件通知清單立刻收掉，回到未登入提示", async function () {
+  const p = loadPage({ storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
+  await p.flush();
+  assert.ok(watchlistRows(p).some(function (li) { return rowText(li).indexOf("2330") >= 0; }), "登出前清單要顯示");
+  p.els["btn-logout"].dispatch("click");
+  await p.flush();
+  assert.strictEqual(p.store["stock.session.v1"], undefined, "登出清掉身分");
+  assert.strictEqual(p.els["watchlist-guest"].hidden, false, "登出後回到未登入提示");
+  assert.strictEqual(p.els["watchlist-rows"].hidden, true);
+  assert.strictEqual(p.els["watchlist-rows"].children.length, 0, "清單列要清掉");
 });
 
 test("清單拉取失敗（表還沒建 → 404）：照實顯示錯誤，不假裝空清單", async function () {
