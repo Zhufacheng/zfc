@@ -101,6 +101,9 @@ button.small { padding: .2rem .7rem; font-size: .85rem; }
 /* 清單列的 Remove 靠最右（2026-12-02 使用者裁決）：flex 列尾 */
 .stock-results .row-end { margin-left: auto; }
 
+/* 個股詳情頁的歷史股價圖（SPEC 15.7）：viewBox 等比縮放 */
+#chart svg { display: block; width: 100%; height: auto; }
+
 .msg { min-height: 1.5em; font-size: .9rem; margin-top: 1rem; }
 .msg.ok { color: var(--ok); }
 .msg.err { color: var(--err); }

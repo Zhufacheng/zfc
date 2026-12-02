@@ -61,7 +61,7 @@ node --test tests/*.test.js     # 不要用 `node --test tests/`，本機 node 2
 - **清單存 Supabase**：`public.watchlist`（`user_id`＋`code`＋`added_at`，primary key `(user_id, code)`），RLS 三條 policy 只讓本人讀寫自己的列。建表 SQL 在 `sql/watchlist.sql`（冪等），分工照舊：**助手寫 SQL、使用者在 dashboard 的 SQL Editor 貼著跑**。
 - **登入門檻**：搜尋公開；Add／Remove／看自己的清單要登入（未登入按 Add 跳 `/account/?tab=signin&next=…`）。
 - 清單以**代碼**為準，名稱顯示時才對 `stock-list.json`。
-- **個股詳情頁第一版**（SPEC 15.6）：搜尋結果與清單的股票名稱是連結，指向 `/stock-analysis/stock/?code=<code>`；目前只顯示代碼＋中文名＋左上角返回鈕（回工具頁），股價／股利內容未動工。
+- **個股詳情頁第一版**（SPEC 15.6／15.7）：搜尋結果與清單的股票名稱是連結，指向 `/stock-analysis/stock/?code=<code>`；顯示代碼＋中文名＋左上角返回鈕（回工具頁）＋**歷史股價折線圖**（手繪 SVG，讀 `data/<code>_<name>/price.csv`；股利、估值等內容未動工）。
 
 ## 資料層（2026-12-01 開工：股價與股利）
 

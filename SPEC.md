@@ -666,6 +666,15 @@ alter table public.watchlist enable row level security;
 - **第一版內容**：代碼＋中文名（查 `stock-list.json`，`document.title` 也跟著換）＋返回鈕；**沒有登入列**（內容是公開資料）。
 - **代碼不在库里**（理論上不會，搜尋與清單都只回库裡的）→ 只顯示代碼＋`This stock is not in the database yet.`；沒有 `?code=` → `No stock selected.`。
 - 檔案：`stock-analysis/stock/index.html`、`js/stock.js`、`tests/stock-page-dom.test.js`（5 條）；`watchlist.js` 名稱從 `<span>` 改 `<a>`（CSS 補 `a.stock-name { color:inherit; text-decoration:none }`）。取代 15 節「清單項目點下去不到個股頁」那條。
-- 掛未決：詳情頁的「詳細訊息」內容（股價圖表、股利、估值＝U1／U2 本體）、範圍。
+- 掛未決：詳情頁的「詳細訊息」內容（股利、估值＝U1／U2 本體）、範圍。
+
+### 15.7 同日：詳情頁歷史股價圖
+
+使用者原話：「**下一步是在這個新的頁面下，新增一個對應的圖表，顯示該個股的歷史股價，可以讓用戶直觀的看到股價變化趨勢**」
+
+- **圖表＝手繪 SVG 折線**（**助手取法、未經他點名**）：Pages 的 build command 是空的，引圖表庫要嘛加 build 步驟、要嘛掛 CDN 第三方，兩條都離開「零依賴、零 build」的現況慣例。
+- **資料**：`/data/<code>_<name>/price.csv`（`日期,收盤價`）；X＝時間（休市日自然留白）、Y＝收盤價（TWD）；X 軸每 5 年一個標記、Y 軸四條格線；無互動（hover／區間切換＝未決）。
+- **照實畫的兩條資料層事實**：末列是抓取當下的**盤中報價**（不是收盤）；收盤欄未調整 vs 調整後**掛未決** → 未調整時 2330 的 45 個除息跳水點會直白地出現在圖上。
+- 檔案：`js/stock.js` 擴充（`parseCsv`＋`renderChart`）、`stock/index.html` 加 `Price history` 卡（`#chart`＋`#chart-note`）、CSS `#chart svg` 等比縮放；測試改 7 條（含「折線點數＝CSV 列數減表頭」對真檔量）。
 
 
