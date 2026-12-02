@@ -1,8 +1,11 @@
-/* js/stock.js —— 個股詳情頁（SPEC 15.6 第一版＋15.7 歷史股價圖）
+/* js/stock.js —— 個股詳情頁（SPEC 15.6 第一版＋15.7 歷史股價圖＋15.8 自由縮放）
    靜態頁：讀 URL 的 ?code=，中文名查 /data/stock-list.json，
    歷史收盤讀 /data/<code>_<name>/price.csv（欄位：日期,收盤價）。
    圖表是手繪 SVG：零依賴、零 build（Pages build command 是空的，
    引圖表庫要嘛加 build 要嘛掛 CDN，兩條都離開現況慣例）。
+   縮放（SPEC 15.8）：wheel 以游標為錨點縮放、拖曳平移、雙擊／Reset zoom 復原；
+   手機兩指縮放＋單指平移（#chart 的 touch-action:none → 在圖上單指是平移不是捲頁）。
+   縮放時 Y 軸照可見範圍重新取 min/max。
    使用者看到的字串全英文（SPEC 12），註解維持中文。
    資料層已知事實（先照實畫）：price.csv 末列是抓取當下的盤中報價不是收盤；
    收盤欄未調整 vs 調整後掛未決 → 未調整時 2330 會看到 45 個除息跳水點。 */
@@ -14,6 +17,17 @@
   const note = document.getElementById("stock-note");
   const chartEl = document.getElementById("chart");
   const chartNote = document.getElementById("chart-note");
+  const resetBtn = document.getElementById("zoom-reset");
+
+  // 圖形幾何（viewBox 座標）與縮放下限
+  const W = 720, H = 320;
+  const PAD = { t: 14, r: 12, b: 26, l: 52 };
+  const DAY = 86400000;
+  const MIN_SPAN = 7 * DAY; // 最小縮放視窗＝7 天
+
+  let pts = [];    // 全部資料 [{t, p}]
+  let full = null; // {a, b} 全範圍
+  let view = null; // {a, b} 目前可見範圍（縮放／平移改它）
 
   function unknown() {
     title.textContent = code || "Stock";
@@ -43,9 +57,12 @@
       return res.text();
     })
       .then(function (text) {
-        const pts = parseCsv(text);
+        pts = parseCsv(text);
         if (pts.length < 2) { chartNote.textContent = "No price data."; return; }
-        renderChart(pts);
+        full = { a: pts[0].t, b: pts[pts.length - 1].t };
+        view = { a: full.a, b: full.b };
+        bindChartEvents();
+        renderChart();
       })
       .catch(function () { chartNote.textContent = "No price data."; });
   }
@@ -64,28 +81,33 @@
     return out;
   }
 
-  // 手繪 SVG 折線：X＝時間（休市日自然留白）、Y＝收盤價（TWD）
-  function renderChart(pts) {
+  // 重畫：X＝view 時間範圍、Y＝可見點位的 min/max（照實縮放）
+  function renderChart() {
     chartNote.textContent = "";
     const NS = "http://www.w3.org/2000/svg";
-    const W = 720, H = 320;
-    const pad = { t: 14, r: 12, b: 26, l: 52 };
+    while (chartEl.children.length > 0) chartEl.removeChild(chartEl.children[0]);
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", "0 0 " + W + " " + H);
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", "Price history chart");
 
-    const x0 = pts[0].t, x1 = pts[pts.length - 1].t;
-    let pmin = Infinity, pmax = -Infinity;
+    // 可見點位（兩端各多留一天，讓折線接到畫面邊緣）
+    const vis = [];
     for (let i = 0; i < pts.length; i++) {
-      if (pts[i].p < pmin) pmin = pts[i].p;
-      if (pts[i].p > pmax) pmax = pts[i].p;
+      const t = pts[i].t;
+      if (t >= view.a - DAY && t <= view.b + DAY) vis.push(pts[i]);
+    }
+    const x0 = view.a, x1 = view.b;
+    let pmin = Infinity, pmax = -Infinity;
+    for (let i = 0; i < vis.length; i++) {
+      if (vis[i].p < pmin) pmin = vis[i].p;
+      if (vis[i].p > pmax) pmax = vis[i].p;
     }
     const span = (pmax - pmin) || 1;
     pmin -= span * 0.05;
     pmax += span * 0.05;
-    const X = function (t) { return pad.l + (t - x0) / ((x1 - x0) || 1) * (W - pad.l - pad.r); };
-    const Y = function (p) { return H - pad.b - (p - pmin) / (pmax - pmin) * (H - pad.t - pad.b); };
+    const X = function (t) { return PAD.l + (t - x0) / ((x1 - x0) || 1) * (W - PAD.l - PAD.r); };
+    const Y = function (p) { return H - PAD.b - (p - pmin) / (pmax - pmin) * (H - PAD.t - PAD.b); };
     const make = function (tag, attrs) {
       const e = document.createElementNS(NS, tag);
       Object.keys(attrs).forEach(function (k) { e.setAttribute(k, String(attrs[k])); });
@@ -101,25 +123,144 @@
     for (let i = 0; i < 4; i++) {
       const p = pmin + (pmax - pmin) * i / 3;
       const y = Y(p);
-      svg.appendChild(make("line", { x1: pad.l, y1: y, x2: W - pad.r, y2: y, stroke: "#e5e5e5" }));
-      svg.appendChild(label(pad.l - 6, y + 4, p >= 100 ? Math.round(p) : p.toFixed(1), "end"));
+      svg.appendChild(make("line", { x1: PAD.l, y1: y, x2: W - PAD.r, y2: y, stroke: "#e5e5e5" }));
+      svg.appendChild(label(PAD.l - 6, y + 4, p >= 100 ? Math.round(p) : p.toFixed(1), "end"));
     }
-    // X 軸：每 5 年一個標記
-    const year0 = new Date(x0).getUTCFullYear(), year1 = new Date(x1).getUTCFullYear();
-    for (let y = year0; y <= year1; y++) {
-      if (y % 5 !== 0) continue;
-      const ts = Date.UTC(y, 0, 1);
-      if (ts < x0 || ts > x1) continue;
-      const x = X(ts);
-      svg.appendChild(make("line", { x1: x, y1: H - pad.b, x2: x, y2: H - pad.b + 4, stroke: "#999" }));
-      svg.appendChild(label(x, H - pad.b + 16, y));
-    }
+    // X 軸：標記間距隨可見範圍變
+    xTicks(view.a, view.b).forEach(function (tk) {
+      const x = X(tk.t);
+      svg.appendChild(make("line", { x1: x, y1: H - PAD.b, x2: x, y2: H - PAD.b + 4, stroke: "#999" }));
+      svg.appendChild(label(x, H - PAD.b + 16, tk.label));
+    });
     // 資料折線
     let points = "";
-    for (let i = 0; i < pts.length; i++) {
-      points += X(pts[i].t).toFixed(1) + "," + Y(pts[i].p).toFixed(1) + " ";
+    for (let i = 0; i < vis.length; i++) {
+      points += X(vis[i].t).toFixed(1) + "," + Y(vis[i].p).toFixed(1) + " ";
     }
     svg.appendChild(make("polyline", { points: points, fill: "none", stroke: "#1c1c1c", "stroke-width": 1.2 }));
     chartEl.appendChild(svg);
+    resetBtn.hidden = (view.a <= full.a && view.b >= full.b);
+  }
+
+  // X 軸標記：>15 年每 5 年、>4 年每年、>90 天每月（>380 天每 3 月）、否則每 7 天
+  function xTicks(a, b) {
+    const days = (b - a) / DAY;
+    const out = [];
+    const p2 = function (n) { return (n < 10 ? "0" : "") + n; };
+    const aYear = new Date(a).getUTCFullYear(), bYear = new Date(b).getUTCFullYear();
+    if (days > 1500) {
+      const step = days > 3650 ? 5 : 1;
+      for (let y = Math.ceil(aYear / step) * step; y <= bYear; y += step) {
+        const t = Date.UTC(y, 0, 1);
+        if (t >= a && t <= b) out.push({ t: t, label: String(y) });
+      }
+    } else if (days > 90) {
+      const mstep = days > 380 ? 3 : 1;
+      let y = aYear, m = Math.ceil(new Date(a).getUTCMonth() / mstep) * mstep;
+      if (m >= 12) { m -= 12; y += 1; }
+      for (;;) {
+        const t = Date.UTC(y, m, 1);
+        if (t > b) break;
+        if (t >= a) out.push({ t: t, label: y + "-" + p2(m + 1) });
+        m += mstep;
+        if (m >= 12) { m -= 12; y += 1; }
+      }
+    } else {
+      const step = 7 * DAY;
+      for (let t = Math.ceil(a / step) * step; t <= b; t += step) {
+        const d = new Date(t);
+        out.push({ t: t, label: p2(d.getUTCMonth() + 1) + "-" + p2(d.getUTCDate()) });
+      }
+    }
+    return out;
+  }
+
+  // 改 view：收斂到 7 天～全範圍，並重畫
+  function setView(a, b) {
+    let span = b - a;
+    if (!(span > 0)) return;
+    if (span < MIN_SPAN) { const c = (a + b) / 2; a = c - MIN_SPAN / 2; b = c + MIN_SPAN / 2; span = MIN_SPAN; }
+    if (span >= full.b - full.a) {
+      view = { a: full.a, b: full.b };
+    } else {
+      if (a < full.a) { a = full.a; b = a + span; }
+      if (b > full.b) { b = full.b; a = b - span; }
+      view = { a: a, b: b };
+    }
+    renderChart();
+  }
+
+  // 縮放／平移接線（只綁一次；綁在 #chart 上，svg 重畫不影響）
+  function bindChartEvents() {
+    const svgNode = function () { return chartEl.children[0] || null; };
+    const clientXToTime = function (clientX) {
+      const svg = svgNode();
+      if (!svg) return null;
+      const rect = svg.getBoundingClientRect();
+      const px = (clientX - rect.left) / rect.width * W;
+      const frac = (px - PAD.l) / (W - PAD.l - PAD.r);
+      return view.a + Math.min(1, Math.max(0, frac)) * (view.b - view.a);
+    };
+
+    // 滾輪縮放：以游標下的時間為錨點
+    chartEl.addEventListener("wheel", function (e) {
+      e.preventDefault();
+      const ta = clientXToTime(e.clientX);
+      if (ta === null) return;
+      const f = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+      setView(ta - (ta - view.a) / f, ta + (view.b - ta) / f);
+    }, { passive: false });
+
+    // 拖曳平移
+    let drag = null;
+    chartEl.addEventListener("mousedown", function (e) {
+      e.preventDefault();
+      drag = { x0: e.clientX, a0: view.a, b0: view.b };
+    });
+    window.addEventListener("mousemove", function (e) {
+      if (!drag) return;
+      const svg = svgNode();
+      if (!svg) return;
+      const rect = svg.getBoundingClientRect();
+      const dx = (e.clientX - drag.x0) / rect.width * W;
+      const dt = dx / (W - PAD.l - PAD.r) * (drag.b0 - drag.a0);
+      setView(drag.a0 - dt, drag.b0 - dt);
+    });
+    window.addEventListener("mouseup", function () { drag = null; });
+
+    // 雙擊復原；Reset zoom 鈕（手機沒有雙擊）
+    chartEl.addEventListener("dblclick", function () { setView(full.a, full.b); });
+    resetBtn.addEventListener("click", function () { setView(full.a, full.b); });
+
+    // 觸控：單指平移、兩指縮放
+    let touch = null;
+    chartEl.addEventListener("touchstart", function (e) {
+      if (e.touches.length === 1) {
+        touch = { mode: "pan", x0: e.touches[0].clientX, a0: view.a, b0: view.b };
+      } else if (e.touches.length === 2) {
+        const x1 = e.touches[0].clientX, x2 = e.touches[1].clientX;
+        touch = { mode: "pinch", d0: Math.abs(x1 - x2) || 1, c0: (x1 + x2) / 2, a0: view.a, b0: view.b };
+      }
+    }, { passive: false });
+    chartEl.addEventListener("touchmove", function (e) {
+      e.preventDefault();
+      if (!touch) return;
+      const svg = svgNode();
+      if (!svg) return;
+      const rect = svg.getBoundingClientRect();
+      if (touch.mode === "pan" && e.touches.length === 1) {
+        const dx = (e.touches[0].clientX - touch.x0) / rect.width * W;
+        const dt = dx / (W - PAD.l - PAD.r) * (touch.b0 - touch.a0);
+        setView(touch.a0 - dt, touch.b0 - dt);
+      } else if (touch.mode === "pinch" && e.touches.length === 2) {
+        const x1 = e.touches[0].clientX, x2 = e.touches[1].clientX;
+        const f = (Math.abs(x1 - x2) || 1) / touch.d0;
+        const midpx = (touch.c0 - rect.left) / rect.width * W;
+        const frac = (midpx - PAD.l) / (W - PAD.l - PAD.r);
+        const ta = touch.a0 + Math.min(1, Math.max(0, frac)) * (touch.b0 - touch.a0);
+        setView(ta - (ta - touch.a0) / f, ta + (touch.b0 - ta) / f);
+      }
+    }, { passive: false });
+    chartEl.addEventListener("touchend", function () { touch = null; });
   }
 })();
