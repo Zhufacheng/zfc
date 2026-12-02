@@ -26,6 +26,7 @@ function priceRows(code) {
 
 function makeEl(id, hidden) {
   let text = "";
+  let html = "";
   const e = {
     id: id, hidden: !!hidden, attrs: {}, dataset: {}, listeners: {},
     children: [], parentNode: null,
@@ -54,7 +55,12 @@ function makeEl(id, hidden) {
   };
   Object.defineProperty(e, "textContent", {
     get: function () { return text; },
-    set: function (v) { text = String(v); }
+    set: function (v) { text = String(v); html = ""; }
+  });
+  // 15.13 的 #chart-note 走 innerHTML（High/Low 分段上色）：去 tag 後同步 textContent
+  Object.defineProperty(e, "innerHTML", {
+    get: function () { return html; },
+    set: function (v) { html = String(v); text = html.replace(/<[^>]*>/g, ""); }
   });
   return e;
 }
@@ -350,6 +356,9 @@ test("高低點：預設視窗（最新 3 個月）時綠點紅點各一，文�
     p.els["chart-note"].textContent,
     "High " + fmtPrice(hi.p) + " (" + isoDate(hi.t) + ") · Low " + fmtPrice(lo.p) + " (" + isoDate(lo.t) + ")"
   );
+  // 15.13：High 段綠字 class、Low 段紅字 class（跟圖上極值點同色）
+  assert.match(p.els["chart-note"].innerHTML, /<span class="hi">High /);
+  assert.match(p.els["chart-note"].innerHTML, /<span class="lo">Low /);
   const circles = svgOf(p).children.filter(function (c) { return c.id === "circle"; });
   const fills = circles.map(function (c) { return c.getAttribute("fill"); }).sort();
   assert.deepStrictEqual(fills, ["#1a6b34", "#a12626"], "最高綠點、最低紅點各一");

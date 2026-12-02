@@ -762,4 +762,14 @@ alter table public.watchlist enable row level security;
 
 **測試**：全 **66 條過**——受初始視窗影響的 5 條改寫（點數＝3 個月窗列數且 Reset 鈕開場就亮、滾輪縮放先 Reset 再縮、準星與縮放極值的錨點照 3 個月窗換算、高低點改斷 3 個月窗真值）。
 
+### 15.13 同日：圖上方 High 綠字／Low 紅字
+
+使用者原話：「**左上角顯示的high low字的顔色換成綠跟紅，和圖標内的點一致**」
+
+圖上方那列 `High … · Low …`（`#chart-note`）原本是整列灰色：改成 **High 那段綠（`--ok`＝`#1a6b34`）、Low 那段紅（`--err`＝`#a12626`）**，跟圖上極值點同色。做法是 `innerHTML` 包兩個 `<span class="hi">`／`<span class="lo">`，顏色與粗體走 CSS（`:root` 現成的 `--ok`／`--err` 變數，不硬編色碼）；`·` 分隔符保持灰色。內容只有自檔 CSV 的數字與日期（無用戶輸入），`innerHTML` 沒有注入面。
+
+**檔案**：`js/stock.js`（`#chart-note` 改 `innerHTML` 分兩段）、`css/styles.css`（`#chart-note .hi`／`.lo`）、`tests/stock-page-dom.test.js`（高低點測試補兩段 class 斷言；假 DOM 補 `innerHTML` getter/setter，set 時去 tag 同步 `textContent`，舊斷言照過）。
+
+**測試**：全 **66 條過**。
+
 

@@ -1,6 +1,7 @@
 /* js/stock.js —— 個股詳情頁（SPEC 15.6 第一版＋15.7 歷史股價圖＋15.8 自由縮放
    ＋15.9 準星與高低點＋15.10 十字準星讀數改到軸欄、極值點旁標價
-   ＋15.11 準星讀數加黃底蓋住舊軸標籤＋15.12 開頁預設最新 3 個月）
+   ＋15.11 準星讀數加黃底蓋住舊軸標籤＋15.12 開頁預設最新 3 個月
+   ＋15.13 圖上方 High 綠字／Low 紅字）
    靜態頁：讀 URL 的 ?code=，中文名查 /data/stock-list.json，
    歷史收盤讀 /data/<code>_<name>/price.csv（欄位：日期,收盤價）。
    圖表是手繪 SVG：零依賴、零 build（Pages build command 是空的，
@@ -190,7 +191,11 @@
       svg.appendChild(loLbl);
     }
     if (hi && lo) {
-      chartNote.textContent = "High " + fmtPrice(hi.p) + " (" + isoDate(hi.t) + ") \u00b7 Low " + fmtPrice(lo.p) + " (" + isoDate(lo.t) + ")";
+      // High 綠、Low 紅，跟圖上極值點同色（15.13）；內容只有自檔 CSV 的數字與日期，無用戶輸入
+      chartNote.innerHTML =
+        '<span class="hi">High ' + fmtPrice(hi.p) + " (" + isoDate(hi.t) + ")</span>" +
+        " \u00b7 " +
+        '<span class="lo">Low ' + fmtPrice(lo.p) + " (" + isoDate(lo.t) + ")</span>";
     } else {
       chartNote.textContent = "";
     }
