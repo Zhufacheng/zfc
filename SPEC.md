@@ -88,17 +88,22 @@
 
 ```
 data/
-  2330/
+  2330_臺積電/
+    price.csv        日期,收盤價
+    dividend.csv     日期,現金股利,股票股利
+  5534/
     price.csv        日期,收盤價
     dividend.csv     日期,現金股利,股票股利
 ```
+
+**資料夾命名（2026-12-01 定案）**：`<代碼>_<中文名>`（使用者裁決），如 `2330_臺積電`。**中文名必須用來源證實**：2330 的 `臺積電` 取自 Yahoo `meta`（`Taiwan Semiconductor Manufacturing Co.`，已核對）。**5534 暫不加中文名**：2026-12-01 曾憑記憶誤稱「聯電」，實際抓下來的 Yahoo `meta` 是 `Chong Hong Construction Co., Ltd.（CHONG HONG DEVELOPMENT）`，不是聯電；真正的中文名待使用者確認後再補（聯電代碼印象是 2303，未實查）。
 
 **已落地（2330 範例，2026-12-01 實抓）**：
 
 | 檔 | 列數 | 範圍 | 來源 | raw | gzip（本機 `gzip -9`，非傳輸量） |
 |---|---|---|---|---|---|
-| `data/2330/price.csv` | **6,690** | 2000-01-04 ～ 2026-12-01 | `chart/2330.TW?period1=0&interval=1d` | 117,575 B | 27,269 B（26.6 KB） |
-| `data/2330/dividend.csv` | **45** | 2004-06-14 ～ 2026-09-16 | 同上檔的 `events=div` | 798 B | 251 B |
+| `data/2330_臺積電/price.csv` | **6,690** | 2000-01-04 ～ 2026-12-01 | `chart/2330.TW?period1=0&interval=1d` | 117,575 B | 27,269 B（26.6 KB） |
+| `data/2330_臺積電/dividend.csv` | **45** | 2004-06-14 ～ 2026-09-16 | 同上檔的 `events=div` | 798 B | 251 B |
 
 **Pages 不壓縮 `.csv`（2026-12-01 實測，這條推翻了上表 gzip 數字的可用性和 2026-11-30 那筆容量估算的單位）**：同一份 `price.csv` 內容，Cloudflare Pages 的實際傳輸量是——
 
