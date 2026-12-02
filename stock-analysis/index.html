@@ -21,14 +21,29 @@
   </div>
 </header>
 
-<!-- 分析內容（U1～U4）挂在這裡，尚未动工：SPEC 第 2 節 -->
+<!-- 分析內容（U1～U4）挂在這裡：U4 已動工（SPEC 15），其餘未動 -->
 <p id="msg" class="msg" role="status" aria-live="polite"></p>
 <noscript><p class="msg">This page needs JavaScript (to reach Supabase).</p></noscript>
+
+<!-- 查股＋個人關注清單（SPEC 15）：搜尋公開，Add／Remove／看清單要登入 -->
+<section class="card">
+  <h2>Find a stock</h2>
+  <label for="stock-q">Stock code or name</label>
+  <input id="stock-q" type="text" autocomplete="off" placeholder="e.g. 2330">
+  <ul id="stock-results" class="stock-results"></ul>
+</section>
+
+<section class="card">
+  <h2>My watchlist</h2>
+  <p id="watchlist-guest" class="hint">Sign in to view your watchlist.</p>
+  <ul id="watchlist-rows" class="stock-results" hidden></ul>
+</section>
 
 <!-- 路徑全用根絕對：本檔在 /stock-analysis/，相對路徑會指到 /stock-analysis/css/ 而 404 -->
 <script src="/config.js"></script>
 <script src="/config.local.js"></script>
 <script src="/js/auth-api.js"></script>
 <script src="/js/session-bar.js"></script>
+<script src="/js/watchlist.js"></script>
 </body>
 </html>

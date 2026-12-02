@@ -16,5 +16,9 @@ window.STOCK_CONFIG = {
 
   session_storage_key: "stock.session.v1",
   // access token 實測生命期 3600 秒（SPEC 10.6.2）；提前這個秒數就視為過期、先刷新
-  refresh_skew_seconds: 60
+  refresh_skew_seconds: 60,
+
+  // 工具頁搜尋清單（SPEC 15）：库里已有個股的 代碼→中文名。
+  // 新增個股資料夾的同一個 commit 要在这里加一行（Pages 沒有 build 步驟，手動維護）
+  stock_list_path: "/data/stock-list.json"
 };

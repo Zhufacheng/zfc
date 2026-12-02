@@ -13,7 +13,9 @@
     return {
       access_token: payload.access_token,
       refresh_token: payload.refresh_token,
-      expires_at: payload.expires_at || (now + (payload.expires_in || 0))
+      expires_at: payload.expires_at || (now + (payload.expires_in || 0)),
+      // 2026-12-02（SPEC 15）：watchlist 表要 user_id。GoTrue 的 signup／login／refresh 回應都帶 user.id
+      user_id: (payload.user && payload.user.id) || null
     };
   }
 

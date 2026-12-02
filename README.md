@@ -15,7 +15,7 @@ A stock analysis tool designed for long-term investors and value investors. `zfc
 |---|---|---|
 | 首頁 | `https://zhufacheng.com/` | 標題、stock-analysis 入口、右上角 **Sign in／Sign up**（**只有按鈕，沒有表單**） |
 | 帳號頁 | `https://zhufacheng.com/account/` | 全站唯一的登入／註冊／忘記密碼。分頁列只有 **Sign in／Sign up** 兩格；**忘記密碼是登入表單裡 `Sign in` 送出鈕右邊那顆**（2026-11-30 使用者裁決） |
-| 工具頁 | `https://zhufacheng.com/stock-analysis/` | 工具本體（分析內容 U1～U4 挂這裡，尚未动工）＋同一組右上角按鈕 |
+| 工具頁 | `https://zhufacheng.com/stock-analysis/` | 工具本體（U4 查股＋關注清單已動工，見下；U1～U3 尚未動工）＋同一組右上角按鈕 |
 
 首頁與工具頁的按鈕是**連到帳號頁的連結**，連結上帶 `?tab=`（開哪一格）與 `?next=`（從哪一頁來）。帳號頁登入成功就 `location.replace(next)` **跳回按下按鈕那一頁**——將自有第二個工具時同一套照用。`?next=` 只認站內絕對路徑（`//evil.com` 會被退回首頁，擋開放式跳轉）。
 
@@ -53,6 +53,15 @@ node --test tests/*.test.js     # 不要用 `node --test tests/`，本機 node 2
 看清單與刪人在 dashboard：**Authentication → Users**，該列最右邊 `···` → **Delete user**（不可逆）。
 公開 key 打不了 admin 端點（實測 `GET /auth/v1/admin/users` → **401 `no_authorization`**），要用 API 列／刪用戶得拿**秘密 key**。
 
+## 關注清單（U4，2026-12-02 動工）
+
+工具頁 `/stock-analysis/` 上的查股＋個人關注清單（規格與實測依據在 `SPEC.md` 第 15 節）：
+
+- **搜尋範圍＝库里已有的個股**（2026-12-02 定案）：清單檔 `data/stock-list.json`（現 2330、5534）。**新增個股資料夾的同一個 commit 要在這份 JSON 加一行**（Pages 沒有 build 步驟，手動維護）。比對規則：代碼前綴或中文名含子串。
+- **清單存 Supabase**：`public.watchlist`（`user_id`＋`code`＋`added_at`，primary key `(user_id, code)`），RLS 三條 policy 只讓本人讀寫自己的列。建表 SQL 在 `sql/watchlist.sql`（冪等），分工照舊：**助手寫 SQL、使用者在 dashboard 的 SQL Editor 貼著跑**。
+- **登入門檻**：搜尋公開；Add／Remove／看自己的清單要登入（未登入按 Add 跳 `/account/?tab=signin&next=…`）。
+- 清單以**代碼**為準，名稱顯示時才對 `stock-list.json`；清單項目目前點下去不會到個股頁（個股詳情／圖表頁未動工）。
+
 ## 資料層（2026-12-01 開工：股價與股利）
 
 **一檔股票一個資料夾**，純文字 CSV 進 git、由 Pages 當靜態檔服務（規格與實測依據在 `SPEC.md` 7.1）：
@@ -78,4 +87,5 @@ data/
 - 探測帳號 `probe+…@example.com` 數筆還留在 `auth.users`，要在 dashboard 的 Users 頁刪。
 - 用戶自己不能刪自己（v1 沒有這個指令）。
 - Supabase 裡那張 `profile` 表（顯示名稱）已經沒有程式在用；要清它在 dashboard 跑 `drop table public.profile;`。
-- 股價資料那條線 2026-12-01 開工（只有 2330 範例兩檔）；其餘個檔、財物表、U1～U4 的畫面都還沒動。
+- 股價資料那條線 2026-12-01 開工（2330、5534 各兩檔）；其餘個檔、財物表、U1～U3 的畫面都還沒動。
+- `public.watchlist` 表要使用者在 dashboard 跑 `sql/watchlist.sql` 才存在；跑之前清單那區對登入用戶會顯示 HTTP 404 錯誤訊息。
