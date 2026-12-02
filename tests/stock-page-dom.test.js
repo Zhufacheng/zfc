@@ -1,9 +1,10 @@
-/* tests/stock-page-dom.test.js —— 測個股詳情頁（js/stock.js，SPEC 15.6～15.10）
+/* tests/stock-page-dom.test.js —— 測個股詳情頁（js/stock.js，SPEC 15.6～15.14）
 
-   假 DOM 只有 stock-title／stock-note／chart-note／chart／zoom-reset 五格＋
-   document.createElementNS（手繪 SVG 圖表與十字準星）＋事件與
+   假 DOM 有 stock-title／stock-note／chart-note／chart／zoom-reset／
+   dividends／dividend-note 七格＋document.createElementNS（手繪 SVG 圖表與
+   十字準星）＋document.createElement（15.14 股利清單的 li/span）＋事件與
    getBoundingClientRect（15.8 的縮放／平移用）。
-   /data/stock-list.json 與 price.csv 讀 repo 真檔。
+   /data/stock-list.json、price.csv、dividend.csv 讀 repo 真檔。
 
    跑法：node --test tests/*.test.js
 */
@@ -73,7 +74,9 @@ function loadPage(opts) {
     "stock-note": makeEl("stock-note"),
     "chart-note": makeEl("chart-note"),
     "chart": makeEl("chart"),
-    "zoom-reset": makeEl("zoom-reset", true)
+    "zoom-reset": makeEl("zoom-reset", true),
+    "dividends": makeEl("dividends"),
+    "dividend-note": makeEl("dividend-note")
   };
   const calls = [];
   const eventListeners = {};
@@ -81,7 +84,8 @@ function loadPage(opts) {
     console: console,
     document: {
       getElementById: function (id) { return Object.prototype.hasOwnProperty.call(els, id) ? els[id] : null; },
-      createElementNS: function (ns, tag) { return makeEl(tag); }
+      createElementNS: function (ns, tag) { return makeEl(tag); },
+      createElement: function (tag) { return makeEl(tag); }
     },
     location: { search: o.search || "" },
     addEventListener: function (t, fn) { (eventListeners[t] = eventListeners[t] || []).push(fn); },
@@ -95,6 +99,15 @@ function loadPage(opts) {
         const file = path.join(REPO, "data", url.indexOf("5534") >= 0 ? "5534_長虹" : "2330_臺積電", "price.csv");
         if (fs.existsSync(file)) {
           return Promise.resolve({ status: 200, text: function () { return Promise.resolve(fs.readFileSync(file, "utf-8")); } });
+        }
+      }
+      if (url.indexOf("dividend.csv") >= 0) {
+        // o.noDividend → 模擬股利檔不存在（404 路徑）
+        if (!o.noDividend) {
+          const file = path.join(REPO, "data", url.indexOf("5534") >= 0 ? "5534_長虹" : "2330_臺積電", "dividend.csv");
+          if (fs.existsSync(file)) {
+            return Promise.resolve({ status: 200, text: function () { return Promise.resolve(fs.readFileSync(file, "utf-8")); } });
+          }
         }
       }
       return Promise.resolve({ status: 404, text: function () { return Promise.resolve(""); } });
@@ -118,8 +131,7 @@ function loadPage(opts) {
   };
 }
 
-// 15.9 起 #chart 的兒子是 [tip(div), svg]（或 svg 重畫後 [tip, svg]），
-// 一律用 viewBox 認出 svg，不靠位置
+// #chart 的兒子照理只有 svg，但一律用 viewBox 認出，不靠位置
 function svgOf(p) {
   return p.els["chart"].children.filter(function (c) { return c.getAttribute("viewBox") !== null; })[0] || null;
 }
@@ -155,12 +167,14 @@ function wheel(p, clientX, deltaY) {
   p.els["chart"].dispatch("wheel", { clientX: clientX, deltaY: deltaY, preventDefault: noop });
 }
 
-test("詳情頁結構：返回鈕指回工具頁、有圖表區與 Reset 鈕、開場無中文字", function () {
+test("詳情頁結構：返回鈕指回工具頁、有圖表區與 Reset 鈕、有股利區、開場無中文字", function () {
   const p = loadPage({ search: "?code=2330" });
   assert.match(p.html, /class="btn"[^>]*href="\/stock-analysis\/"/);
   assert.match(p.html, /Back/);
   assert.match(p.html, /id="chart"/);
   assert.match(p.html, /id="zoom-reset"/);
+  assert.match(p.html, /id="dividends"/);
+  assert.match(p.html, /id="dividend-note"/);
   assert.doesNotMatch(p.html.replace(/<!--[\s\S]*?-->/g, ""), /[\u4e00-\u9fff]/, "頁面靜態文字全英文（SPEC 12）");
 });
 
@@ -389,4 +403,42 @@ test("高低點：縮放後跟著可見範圍變（一次輪縮後照公式重�
     p.els["chart-note"].textContent,
     "High " + fmtPrice(hi.p) + " (" + isoDate(hi.t) + ") · Low " + fmtPrice(lo.p) + " (" + isoDate(lo.t) + ")"
   );
+});
+
+// ---- 股利清單（SPEC 15.14）----
+
+function dividendRows(code) {
+  const name = code === "5534" ? "長虹" : "臺積電";
+  const file = path.join(REPO, "data", code + "_" + name, "dividend.csv");
+  return fs.readFileSync(file, "utf-8").trim().split("\n").length - 1; // 減表頭
+}
+function divDate(p, i) { return p.els["dividends"].children[i].children[0].textContent; }
+function divCash(p, i) { return p.els["dividends"].children[i].children[1].textContent; }
+
+test("股利：2330 列數＝dividend.csv 列數、最新在最上（2026-09-16 Cash 7.00）、最舊在底", async function () {
+  const p = loadPage({ search: "?code=2330" });
+  await p.flush();
+  const n = dividendRows("2330");
+  assert.strictEqual(p.els["dividends"].children.length, n, "一次除息事件一列");
+  assert.strictEqual(divDate(p, 0), "2026-09-16", "最新在最上");
+  assert.strictEqual(divCash(p, 0), "Cash 7.00");
+  assert.strictEqual(divDate(p, n - 1), "2004-06-14", "最舊在底");
+  assert.strictEqual(p.els["dividend-note"].textContent, "");
+});
+
+test("股利：5534 最新在最上（2026-08-25 Cash 5.06）", async function () {
+  const p = loadPage({ search: "?code=5534" });
+  await p.flush();
+  const n = dividendRows("5534");
+  assert.strictEqual(p.els["dividends"].children.length, n);
+  assert.strictEqual(divDate(p, 0), "2026-08-25");
+  assert.strictEqual(divCash(p, 0), "Cash 5.06");
+});
+
+test("股利：檔不存在 → No dividend data.，不列清單；圖表不受影響", async function () {
+  const p = loadPage({ search: "?code=2330", noDividend: true });
+  await p.flush();
+  assert.strictEqual(p.els["dividends"].children.length, 0);
+  assert.match(p.els["dividend-note"].textContent, /No dividend data/);
+  assert.ok(svgOf(p), "圖表照樣畫");
 });

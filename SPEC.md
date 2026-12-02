@@ -772,4 +772,25 @@ alter table public.watchlist enable row level security;
 
 **測試**：全 **66 條過**。
 
+### 15.14 同日：圖下方股利清單（最新在上）
+
+使用者原話：「**沒問題，下一個做股利的資訊展示，做在這個圖表的下方，從最新的往最早的列出來**」
+
+- **位置**：`Price history` 卡下方的第二張卡，標題 **`Dividends`**；清單 `#dividends`＋備註 `#dividend-note`。
+- **資料**：`/data/<code>_<name>/dividend.csv`（`日期,現金股利,股票股利`，一列＝一次除息事件，日期＝除息日）。**依 2026-12-01 定案的語意**：任一欄空＝該次沒配那一種（合法值）→ **只顯示有配的那幾種**（現 2330／5534 全部只有現金）。
+- **排序**：**最新在最上**（`sort(b.t - a.t)`），使用者點名。
+- **每列格式**：`2026-09-16　Cash 7.00`（日期粗體；有配股票股利就再多一段 `Stock x.xx`）。金額固定兩位小數（股利慣例，0.48 這種值不能被取整成 0）。
+- **缺檔／空檔**：`No dividend data.`（跟 `No price data.` 同一套）；代碼不在库里時兩張卡都走這句。
+- **全列不折**：2330 共 45 列、5534 共 23 列，直接全列（要「近三年」之類的折疊＝未決，他沒講就不加）。
+
+**取法細節（助手拍、要改就講）**：
+
+- 標題字串 `Dividends`、列格式 `Cash 7.00`／`Stock 0.50`、單位不標 TWD（整頁就是 TWD）——**未經他點名**。
+- 股利與股價**兩支獨立 fetch**：股利缺檔不影響圖表，圖表缺檔不影響股利。
+- 日期用 `isoDate`（UTC 格式 `YYYY-MM-DD`），跟準星讀數同一個。
+
+**檔案**：`stock-analysis/stock/index.html`（第二張卡）、`js/stock.js`（`loadDividends`／`fmtDiv`；`unknown()` 多清股利備註）、`css/styles.css`（`.dividend-list`）、`tests/stock-page-dom.test.js`（結構斷言＋3 支：2330 列數與首尾、5534 首列、缺檔走 No dividend data 且圖不受影響；假 fetch 服務 dividend.csv、`noDividend` 選項模擬 404）。
+
+**測試**：全 **69 條過**（前輪 66）。
+
 

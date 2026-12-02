@@ -110,6 +110,19 @@ button.small { padding: .2rem .7rem; font-size: .85rem; }
 #chart-note .hi { color: var(--ok); font-weight: 600; }
 #chart-note .lo { color: var(--err); font-weight: 600; }
 
+/* 詳情頁股利清單（15.14）：一列＝一次除息事件，最新在上 */
+.dividend-list { list-style: none; margin: .75rem 0 0; padding: 0; }
+.dividend-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  padding: .35rem 0;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.dividend-list li:first-child { border-top: 0; }
+.dividend-list .d-date { font-weight: 600; min-width: 6.5rem; }
+
 .msg { min-height: 1.5em; font-size: .9rem; margin-top: 1rem; }
 .msg.ok { color: var(--ok); }
 .msg.err { color: var(--err); }

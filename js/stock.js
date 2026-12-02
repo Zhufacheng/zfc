@@ -1,7 +1,7 @@
 /* js/stock.js —— 個股詳情頁（SPEC 15.6 第一版＋15.7 歷史股價圖＋15.8 自由縮放
    ＋15.9 準星與高低點＋15.10 十字準星讀數改到軸欄、極值點旁標價
    ＋15.11 準星讀數加黃底蓋住舊軸標籤＋15.12 開頁預設最新 3 個月
-   ＋15.13 圖上方 High 綠字／Low 紅字）
+   ＋15.13 圖上方 High 綠字／Low 紅字＋15.14 圖下方股利清單（最新在上））
    靜態頁：讀 URL 的 ?code=，中文名查 /data/stock-list.json，
    歷史收盤讀 /data/<code>_<name>/price.csv（欄位：日期,收盤價）。
    圖表是手繪 SVG：零依賴、零 build（Pages build command 是空的，
@@ -23,6 +23,8 @@
   const chartEl = document.getElementById("chart");
   const chartNote = document.getElementById("chart-note");
   const resetBtn = document.getElementById("zoom-reset");
+  const divEl = document.getElementById("dividends");
+  const divNote = document.getElementById("dividend-note");
 
   // 圖形幾何（viewBox 座標）與縮放下限
   const W = 720, H = 320;
@@ -43,6 +45,7 @@
     title.textContent = code || "Stock";
     note.textContent = code ? "This stock is not in the database yet." : "No stock selected.";
     chartNote.textContent = "No price data.";
+    divNote.textContent = "No dividend data.";
   }
 
   if (!code) { unknown(); return; }
@@ -57,6 +60,7 @@
       document.title = s.code + " " + s.name;
       note.textContent = "";
       loadPrice(s.code, s.name);
+      loadDividends(s.code, s.name);
     })
     .catch(function () { unknown(); });
 
@@ -76,6 +80,51 @@
         renderChart();
       })
       .catch(function () { chartNote.textContent = "No price data."; });
+  }
+
+  // 股利（15.14）：dividend.csv 一列＝一次除息事件（日期＝除息日）；
+  // 現金／股票股利任一欄空＝該次沒配那一種（合法值），只顯示有配的那幾種
+  function fmtDiv(p) { return p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+  function loadDividends(c, n) {
+    const path = encodeURI("/data/" + c + "_" + n + "/dividend.csv");
+    fetch(path).then(function (res) {
+      if (res.status < 200 || res.status >= 300) throw new Error("http " + res.status);
+      return res.text();
+    })
+      .then(function (text) {
+        const rows = [];
+        const lines = text.trim().split("\n");
+        for (let i = 1; i < lines.length; i++) {
+          const col = lines[i].split(",");
+          const t = Date.parse(col[0]);
+          if (!isFinite(t)) continue;
+          rows.push({ t: t, cash: Number(col[1]), stock: Number(col[2]) });
+        }
+        rows.sort(function (a, b) { return b.t - a.t; }); // 最新在上
+        if (!rows.length) { divNote.textContent = "No dividend data."; return; }
+        rows.forEach(function (r) {
+          const li = document.createElement("li");
+          const d = document.createElement("span");
+          d.className = "d-date";
+          d.textContent = isoDate(r.t);
+          li.appendChild(d);
+          if (r.cash > 0) {
+            const cc = document.createElement("span");
+            cc.className = "d-cash";
+            cc.textContent = "Cash " + fmtDiv(r.cash);
+            li.appendChild(cc);
+          }
+          if (r.stock > 0) {
+            const ss = document.createElement("span");
+            ss.className = "d-stock";
+            ss.textContent = "Stock " + fmtDiv(r.stock);
+            li.appendChild(ss);
+          }
+          divEl.appendChild(li);
+        });
+      })
+      .catch(function () { divNote.textContent = "No dividend data."; });
   }
 
   // price.csv 首列是表頭；日期,收盤價；壞列跳過
