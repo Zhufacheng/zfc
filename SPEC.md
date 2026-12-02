@@ -58,6 +58,20 @@ data/
 | `data/2330_臺積電/price.csv` | **6,690** | 2000-01-04 ～ 2026-12-01 | `chart/2330.TW?period1=0&interval=1d` | 117,575 B | 27,269 B（26.6 KB） |
 | `data/2330_臺積電/dividend.csv` | **45** | 2004-06-14 ～ 2026-09-16 | 同上檔的 `events=div` | 798 B | 251 B |
 
+**加兩檔個股（2026-12-02，使用者要求「添加另外兩檔個股的資訊，一個是聯發科，一個是中鋼」）**：
+
+| 檔 | 列數 | 範圍 |
+|---|---|---|
+| `data/2454_聯發科/price.csv` | **6,287** | 2001-07-23 ～ 2026-12-02（2001-07-23 是該檔掛牌日，非 Yahoo 截斷） |
+| `data/2454_聯發科/dividend.csv` | **29** | 2001-08-30 ～ 2026-07-07 |
+| `data/2002_中鋼/price.csv` | **6,691** | 2000-01-04 ～ 2026-12-02 |
+| `data/2002_中鋼/dividend.csv` | **27** | 2000-06-22 ～ 2026-07-24（股利史比 2330 的 2004 起更早） |
+
+- **同一套端點與處理**：`period1=0&period2=<now>&interval=1d` 抓股價（`close` 缺值丟列，兩檔各 6 筆）、同檔 `interval=1mo&events=div` 抓除息事件（`amount` round 到兩位、股票股利欄兩檔全空）。中文名對 Yahoo 搜尋 meta 核過：`2454.TW` → `MediaTek Corp`、`2002.TW` → `CHINA STEEL CORP`。
+- **中鋼的代碼是 2002**：助手起先誤打 0201（Yahoo 404），經 Yahoo 搜尋 `China Steel` 核對是 `2002.TW`。
+- **Yahoo 開始要 `period2` 明示**：2026-12-02 實測 `period1=0` 單用回 **400** `start date cannot be after end date. startDate = 0, endDate = -1`（2026-12-01 抓 2330 時可省）——Yahoo 端行為變了，不是本機問題。
+- `data/stock-list.json` 同 commit 加兩行（README 規則）。`tests/stock-page-dom.test.js` 的名稱映射改成 `NAMES` 表（四檔）、新增 2454／2002 兩支測試。
+
 **Pages 不壓縮 `.csv`（2026-12-01 實測，這條推翻了上表 gzip 數字的可用性和 2026-11-30 那筆容量估算的單位）**：同一份 `price.csv` 內容，Cloudflare Pages 的實際傳輸量是——
 
 | 檔名 | content-type | content-encoding | 實傳輸 |

@@ -18,10 +18,12 @@ const vm = require("node:vm");
 const REPO = path.resolve(__dirname, "..");
 const PAGE = "stock-analysis/stock/index.html";
 
+// 與 data/stock-list.json 同步（2026-12-02 加 2002 中鋼、2454 聯發科）
+const NAMES = { "2002": "中鋼", "2330": "臺積電", "2454": "聯發科", "5534": "長虹" };
+
 function readScript(rel) { return fs.readFileSync(path.join(REPO, rel), "utf-8"); }
 function priceRows(code) {
-  const name = code === "5534" ? "長虹" : "臺積電";
-  const file = path.join(REPO, "data", code + "_" + name, "price.csv");
+  const file = path.join(REPO, "data", code + "_" + NAMES[code], "price.csv");
   return fs.readFileSync(file, "utf-8").trim().split("\n").length - 1; // 減表頭
 }
 
@@ -96,8 +98,10 @@ function loadPage(opts) {
       if (url.indexOf("stock-list.json") >= 0) {
         return Promise.resolve({ status: 200, text: function () { return Promise.resolve(fs.readFileSync(path.join(REPO, "data/stock-list.json"), "utf-8")); } });
       }
+      // URL 裡找代碼，對 NAMES 映射到 data/<code>_<name>/
+      const code = Object.keys(NAMES).filter(function (c) { return url.indexOf(c) >= 0; })[0];
       if (url.indexOf("price.csv") >= 0) {
-        const file = path.join(REPO, "data", url.indexOf("5534") >= 0 ? "5534_長虹" : "2330_臺積電", "price.csv");
+        const file = path.join(REPO, "data", code + "_" + NAMES[code], "price.csv");
         if (fs.existsSync(file)) {
           return Promise.resolve({ status: 200, text: function () { return Promise.resolve(fs.readFileSync(file, "utf-8")); } });
         }
@@ -105,7 +109,7 @@ function loadPage(opts) {
       if (url.indexOf("dividend.csv") >= 0) {
         // o.noDividend → 模擬股利檔不存在（404 路徑）
         if (!o.noDividend) {
-          const file = path.join(REPO, "data", url.indexOf("5534") >= 0 ? "5534_長虹" : "2330_臺積電", "dividend.csv");
+          const file = path.join(REPO, "data", code + "_" + NAMES[code], "dividend.csv");
           if (fs.existsSync(file)) {
             return Promise.resolve({ status: 200, text: function () { return Promise.resolve(fs.readFileSync(file, "utf-8")); } });
           }
@@ -148,8 +152,7 @@ function pointsString(p) {
 }
 // 照 stock.js 的 parseCsv 邏輯讀真檔，算出某範圍內的最高／最低
 function hiLoInRange(code, a, b) {
-  const name = code === "5534" ? "長虹" : "臺積電";
-  const file = path.join(REPO, "data", code + "_" + name, "price.csv");
+  const file = path.join(REPO, "data", code + "_" + NAMES[code], "price.csv");
   const lines = fs.readFileSync(file, "utf-8").trim().split("\n");
   let hi = null, lo = null;
   for (let i = 1; i < lines.length; i++) {
@@ -211,6 +214,35 @@ test("?code=5534：長虹＋預設視窗點數", async function () {
   const DAY = 86400000;
   const inView = pts.filter(function (pt) { return pt.t >= a0 - DAY && pt.t <= b0 + DAY; }).length;
   assert.strictEqual(countPoints(p), inView);
+});
+
+// 2026-12-02 新增個股（2454 聯發科、2002 中鋼）：同走 stock-list.json 查名＋兩支 fetch
+test("?code=2454：聯發科＋預設視窗點數＋股利 29 筆默認露 7 筆", async function () {
+  const p = loadPage({ search: "?code=2454" });
+  await p.flush();
+  assert.strictEqual(p.els["stock-title"].textContent, "2454 聯發科");
+  const { pts } = firstLastT("2454");
+  const { a: a0, b: b0 } = initView("2454");
+  const DAY = 86400000;
+  const inView = pts.filter(function (pt) { return pt.t >= a0 - DAY && pt.t <= b0 + DAY; }).length;
+  assert.strictEqual(countPoints(p), inView);
+  assert.strictEqual(dividendRows("2454"), 29);
+  assert.strictEqual(divVisible(p).length, 7, "超過 7 筆 → 默認露 7 筆");
+  assert.strictEqual(p.els["dividends-expand"].hidden, false, "Show all 鈕出現");
+});
+
+test("?code=2002：中鋼＋預設視窗點數＋股利 27 筆默認露 7 筆", async function () {
+  const p = loadPage({ search: "?code=2002" });
+  await p.flush();
+  assert.strictEqual(p.els["stock-title"].textContent, "2002 中鋼");
+  const { pts } = firstLastT("2002");
+  const { a: a0, b: b0 } = initView("2002");
+  const DAY = 86400000;
+  const inView = pts.filter(function (pt) { return pt.t >= a0 - DAY && pt.t <= b0 + DAY; }).length;
+  assert.strictEqual(countPoints(p), inView);
+  assert.strictEqual(dividendRows("2002"), 27);
+  assert.strictEqual(divVisible(p).length, 7, "超過 7 筆 → 默認露 7 筆");
+  assert.strictEqual(p.els["dividends-expand"].hidden, false, "Show all 鈕出現");
 });
 
 test("滾輪縮放：Reset 回全範圍後縮放進（點數變少）、同錨點放大回全範圍", async function () {
@@ -291,8 +323,7 @@ function isoDate(t) {
 }
 function fmtPrice(p) { return p.toLocaleString("en-US", { maximumFractionDigits: 1 }); }
 function firstLastT(code) {
-  const name = code === "5534" ? "長虹" : "臺積電";
-  const file = path.join(REPO, "data", code + "_" + name, "price.csv");
+  const file = path.join(REPO, "data", code + "_" + NAMES[code], "price.csv");
   const lines = fs.readFileSync(file, "utf-8").trim().split("\n");
   const out = [];
   for (let i = 1; i < lines.length; i++) {
@@ -411,8 +442,7 @@ test("高低點：縮放後跟著可見範圍變（一次輪縮後照公式重�
 // ---- 股利清單（SPEC 15.14）----
 
 function dividendRows(code) {
-  const name = code === "5534" ? "長虹" : "臺積電";
-  const file = path.join(REPO, "data", code + "_" + name, "dividend.csv");
+  const file = path.join(REPO, "data", code + "_" + NAMES[code], "dividend.csv");
   return fs.readFileSync(file, "utf-8").trim().split("\n").length - 1; // 減表頭
 }
 function divDate(p, i) { return p.els["dividends"].children[i].children[0].textContent; }
