@@ -165,33 +165,45 @@ test("?code=2330：代碼＋中文名", async function () {
   assert.strictEqual(p.els["stock-note"].textContent, "");
 });
 
-test("?code=2330：圖表點數＝price.csv 列數（減表頭）", async function () {
+test("?code=2330：預設視窗＝最新 3 個月（點數＝該窗 CSV 列數）、Reset 鈕一開始就出現", async function () {
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
   assert.ok(svgOf(p), "要有 SVG");
-  assert.strictEqual(countPoints(p), priceRows("2330"), "折線點數要等于 CSV 資料列數");
-  assert.match(p.els["chart-note"].textContent, /^High .+ \(\d{4}-\d{2}-\d{2}\) · Low .+ \(\d{4}-\d{2}-\d{2}\)$/, "全範圍也要有高低點文字");
-  assert.strictEqual(p.els["zoom-reset"].hidden, true, "全範圍時 Reset 鈕隱藏");
+  const { pts } = firstLastT("2330");
+  const { a: a0, b: b0 } = initView("2330");
+  const DAY = 86400000;
+  const inView = pts.filter(function (pt) { return pt.t >= a0 - DAY && pt.t <= b0 + DAY; }).length;
+  assert.strictEqual(countPoints(p), inView, "折線點數＝最新 3 個月窗的 CSV 列數（含兩端接邊點）");
+  assert.ok(inView < priceRows("2330"), "比全史少");
+  assert.match(p.els["chart-note"].textContent, /^High .+ \(\d{4}-\d{2}-\d{2}\) · Low .+ \(\d{4}-\d{2}-\d{2}\)$/);
+  assert.strictEqual(p.els["zoom-reset"].hidden, false, "預設非全範圍 → Reset 鈕一開始就出現");
 });
 
-test("?code=5534：長虹＋圖表點數", async function () {
+test("?code=5534：長虹＋預設視窗點數", async function () {
   const p = loadPage({ search: "?code=5534" });
   await p.flush();
   assert.strictEqual(p.els["stock-title"].textContent, "5534 長虹");
-  assert.strictEqual(countPoints(p), priceRows("5534"));
+  const { pts } = firstLastT("5534");
+  const { a: a0, b: b0 } = initView("5534");
+  const DAY = 86400000;
+  const inView = pts.filter(function (pt) { return pt.t >= a0 - DAY && pt.t <= b0 + DAY; }).length;
+  assert.strictEqual(countPoints(p), inView);
 });
 
-test("滾輪縮放：縮小可見範圍（點數變少）、Reset 鈕出現；放大回全範圍", async function () {
+test("滾輪縮放：Reset 回全範圍後縮放進（點數變少）、同錨點放大回全範圍", async function () {
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
   const full = priceRows("2330");
+  p.els["zoom-reset"].dispatch("click"); // 預設是最新 3 個月，先回全範圍
+  await p.flush();
+  assert.strictEqual(countPoints(p), full, "Reset 回全範圍");
   wheel(p, 360, -100); // 縮放進
   await p.flush();
   assert.ok(countPoints(p) < full, "縮放後點數變少");
   assert.strictEqual(p.els["zoom-reset"].hidden, false, "縮放後 Reset 鈕出現");
-  wheel(p, 360, 100);  // 放大
+  wheel(p, 360, 100);  // 同錨點放大
   await p.flush();
-  assert.strictEqual(countPoints(p), full, "放大回全範圍");
+  assert.strictEqual(countPoints(p), full, "同錨點放大回全範圍");
   assert.strictEqual(p.els["zoom-reset"].hidden, true);
 });
 
@@ -269,15 +281,21 @@ function firstLastT(code) {
   }
   return { a: out[0].t, b: out[out.length - 1].t, pts: out };
 }
+// SPEC 15.12：開頁預設視窗＝最新 3 個月（90 天）；整段資料不足就整段
+function initView(code) {
+  const { a, b } = firstLastT(code);
+  return { a: Math.max(a, b - 90 * 86400000), b: b };
+}
 
 test("十字準星：直虛線＋橫虛線＋圓點；價在橫線左端（Y 軸欄）、日期在直線下方（X 軸欄）", async function () {
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
-  const { a, b, pts } = firstLastT("2330");
+  const { pts } = firstLastT("2330");
+  const { a: a0, b } = initView("2330"); // 游標下的時間要照預設視窗（最新 3 個月）換算
   const W = 720, H = 320, PAD = { t: 14, l: 52, r: 12, b: 26 };
   const clientX = 360;
   // 照 stock.js 的換算找出游標下的時間，再 linear scan 最近點（與二分同結果）
-  const t = a + (clientX - PAD.l) / (W - PAD.l - PAD.r) * (b - a);
+  const t = a0 + (clientX - PAD.l) / (W - PAD.l - PAD.r) * (b - a0);
   let best = pts[0];
   for (let i = 1; i < pts.length; i++) {
     if (Math.abs(pts[i].t - t) < Math.abs(best.t - t)) best = pts[i];
@@ -323,10 +341,10 @@ test("十字準星：滑鼠離開 → 十字線與兩端讀數全拿掉", async 
   assert.strictEqual(svgOf(p).children.filter(function (c) { return c.id === "g"; }).length, 0);
 });
 
-test("高低點：全範圍時圖上綠點紅點各一，文字＝price.csv 的全期最高／最低", async function () {
+test("高低點：預設視窗（最新 3 個月）時綠點紅點各一，文字＝該窗最高／最低", async function () {
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
-  const { a, b } = firstLastT("2330");
+  const { a, b } = initView("2330");
   const { hi, lo } = hiLoInRange("2330", a, b);
   assert.strictEqual(
     p.els["chart-note"].textContent,
@@ -349,7 +367,7 @@ test("高低點：全範圍時圖上綠點紅點各一，文字＝price.csv 的�
 test("高低點：縮放後跟著可見範圍變（一次輪縮後照公式重算對得上）", async function () {
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
-  const { a, b } = firstLastT("2330");
+  const { a, b } = initView("2330"); // 錨點要照預設視窗（最新 3 個月）換算
   const W = 720, PAD = { l: 52, r: 12 };
   // clientX=360 處縮放一次（f=1.2）後的 view，照 stock.js 的公式算
   const ta = a + (360 - PAD.l) / (W - PAD.l - PAD.r) * (b - a);

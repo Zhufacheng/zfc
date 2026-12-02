@@ -1,6 +1,6 @@
 /* js/stock.js —— 個股詳情頁（SPEC 15.6 第一版＋15.7 歷史股價圖＋15.8 自由縮放
    ＋15.9 準星與高低點＋15.10 十字準星讀數改到軸欄、極值點旁標價
-   ＋15.11 準星讀數加黃底蓋住舊軸標籤）
+   ＋15.11 準星讀數加黃底蓋住舊軸標籤＋15.12 開頁預設最新 3 個月）
    靜態頁：讀 URL 的 ?code=，中文名查 /data/stock-list.json，
    歷史收盤讀 /data/<code>_<name>/price.csv（欄位：日期,收盤價）。
    圖表是手繪 SVG：零依賴、零 build（Pages build command 是空的，
@@ -28,6 +28,7 @@
   const PAD = { t: 14, r: 12, b: 26, l: 52 };
   const DAY = 86400000;
   const MIN_SPAN = 7 * DAY; // 最小縮放視窗＝7 天
+  const INIT_SPAN = 90 * DAY; // 開頁預設視窗＝最新 3 個月（SPEC 15.12）
   const NS = "http://www.w3.org/2000/svg";
 
   let pts = [];        // 全部資料 [{t, p}]
@@ -68,7 +69,8 @@
         pts = parseCsv(text);
         if (pts.length < 2) { chartNote.textContent = "No price data."; return; }
         full = { a: pts[0].t, b: pts[pts.length - 1].t };
-        view = { a: full.a, b: full.b };
+        // 開頁預設＝最新 3 個月；整段資料不足 3 個月就整段顯示
+        view = { a: Math.max(full.a, full.b - INIT_SPAN), b: full.b };
         bindChartEvents();
         renderChart();
       })
