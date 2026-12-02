@@ -793,4 +793,22 @@ alter table public.watchlist enable row level security;
 
 **測試**：全 **69 條過**（前輪 66）。
 
+### 15.15 同日：股利清單默認只露 7 筆、Show all 展開全部
+
+使用者原話：「**默認顯示7筆，在下面添加一個展開，點擊展開再全部顯示**」
+
+- **默認**：只露**最新 7 筆**（`DIV_FIRST = 7`，使用者點名）；第 8 筆起加 class `.d-more` 先藏（CSS `display: none`）。
+- **展開鈕**：清單下方一顆 **`Show all`**（`.small` 同款鈕）；**超過 7 筆才出現**（≤7 筆或缺檔 → 不出現）。
+- **行為**：點一次 → 把所有列的 `.d-more` 清掉（全露）、**鈕自己收掉**。只展開、不收折（他沒講收折就不加）。
+- **順序不變**：展開是改 class 不是重排，最新仍在最上、最舊仍在底。
+
+**取法細節（助手拍、要改就講）**：
+
+- 鈕字串 `Show all`、展開後**不收回**（沒有「Show less」）——**未經他點名**。
+- 藏法用 `.d-more` class 而非 `hidden` attribute：一列一個 class，展開時逐列清掉即可，不用搬 DOM。
+
+**檔案**：`stock-analysis/stock/index.html`（`#dividends-expand` 鈕）、`js/stock.js`（`DIV_FIRST`、第 8 筆起 `.d-more`、`divExpand` 點擊清 class 並收鈕）、`css/styles.css`（`.dividend-list .d-more { display: none; }`、鈕 margin）、`tests/stock-page-dom.test.js`（假 DOM 補 `dividends-expand` 格；2330／5534 改斷言「全列數＝CSV、默認露 7 筆、鈕出現」；新增 Show all 展開測試；缺檔測試補「無 Show all 鈕」；結構斷言補鈕與 `Show all` 字樣）。
+
+**測試**：全 **70 條過**（前輪 69）。
+
 

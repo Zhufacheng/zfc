@@ -1,9 +1,9 @@
-/* tests/stock-page-dom.test.js —— 測個股詳情頁（js/stock.js，SPEC 15.6～15.14）
+/* tests/stock-page-dom.test.js —— 測個股詳情頁（js/stock.js，SPEC 15.6～15.15）
 
    假 DOM 有 stock-title／stock-note／chart-note／chart／zoom-reset／
-   dividends／dividend-note 七格＋document.createElementNS（手繪 SVG 圖表與
-   十字準星）＋document.createElement（15.14 股利清單的 li/span）＋事件與
-   getBoundingClientRect（15.8 的縮放／平移用）。
+   dividends／dividend-note／dividends-expand 八格＋document.createElementNS
+   （手繪 SVG 圖表與十字準星）＋document.createElement（15.14 股利清單的
+   li/span）＋事件與 getBoundingClientRect（15.8 的縮放／平移用）。
    /data/stock-list.json、price.csv、dividend.csv 讀 repo 真檔。
 
    跑法：node --test tests/*.test.js
@@ -76,7 +76,8 @@ function loadPage(opts) {
     "chart": makeEl("chart"),
     "zoom-reset": makeEl("zoom-reset", true),
     "dividends": makeEl("dividends"),
-    "dividend-note": makeEl("dividend-note")
+    "dividend-note": makeEl("dividend-note"),
+    "dividends-expand": makeEl("dividends-expand", true)
   };
   const calls = [];
   const eventListeners = {};
@@ -174,6 +175,8 @@ test("詳情頁結構：返回鈕指回工具頁、有圖表區與 Reset 鈕、�
   assert.match(p.html, /id="chart"/);
   assert.match(p.html, /id="zoom-reset"/);
   assert.match(p.html, /id="dividends"/);
+  assert.match(p.html, /id="dividends-expand"/);
+  assert.match(p.html, /Show all/);
   assert.match(p.html, /id="dividend-note"/);
   assert.doesNotMatch(p.html.replace(/<!--[\s\S]*?-->/g, ""), /[\u4e00-\u9fff]/, "頁面靜態文字全英文（SPEC 12）");
 });
@@ -414,31 +417,53 @@ function dividendRows(code) {
 }
 function divDate(p, i) { return p.els["dividends"].children[i].children[0].textContent; }
 function divCash(p, i) { return p.els["dividends"].children[i].children[1].textContent; }
+// 15.15：露出的列＝沒有 .d-more class 的 li（假 DOM 不跑 CSS，只能照 class 數）
+function divVisible(p) {
+  return p.els["dividends"].children.filter(function (li) { return li.className !== "d-more"; });
+}
 
-test("股利：2330 列數＝dividend.csv 列數、最新在最上（2026-09-16 Cash 7.00）、最舊在底", async function () {
+test("股利：2330 全列數＝dividend.csv、默認只露 7 筆、最新在最上、Show all 鈕出現", async function () {
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
   const n = dividendRows("2330");
   assert.strictEqual(p.els["dividends"].children.length, n, "一次除息事件一列");
+  assert.strictEqual(divVisible(p).length, 7, "默認只露 7 筆（15.15）");
   assert.strictEqual(divDate(p, 0), "2026-09-16", "最新在最上");
   assert.strictEqual(divCash(p, 0), "Cash 7.00");
-  assert.strictEqual(divDate(p, n - 1), "2004-06-14", "最舊在底");
+  assert.strictEqual(p.els["dividends"].children[n - 1].className, "d-more", "第 8 筆起收起來");
+  assert.strictEqual(p.els["dividends-expand"].hidden, false, "超過 7 筆 → Show all 鈕出現");
   assert.strictEqual(p.els["dividend-note"].textContent, "");
 });
 
-test("股利：5534 最新在最上（2026-08-25 Cash 5.06）", async function () {
+test("股利：5534 默認只露 7 筆、最新在最上（2026-08-25 Cash 5.06）", async function () {
   const p = loadPage({ search: "?code=5534" });
   await p.flush();
   const n = dividendRows("5534");
   assert.strictEqual(p.els["dividends"].children.length, n);
+  assert.strictEqual(divVisible(p).length, 7, "默認只露 7 筆（15.15）");
   assert.strictEqual(divDate(p, 0), "2026-08-25");
   assert.strictEqual(divCash(p, 0), "Cash 5.06");
+  assert.strictEqual(p.els["dividends-expand"].hidden, false);
 });
 
-test("股利：檔不存在 → No dividend data.，不列清單；圖表不受影響", async function () {
+test("股利：Show all 展開全部、順序不變、鈕自己收掉", async function () {
+  const p = loadPage({ search: "?code=2330" });
+  await p.flush();
+  const n = dividendRows("2330");
+  assert.strictEqual(divVisible(p).length, 7);
+  p.els["dividends-expand"].dispatch("click");
+  assert.strictEqual(divVisible(p).length, n, "展開後全部露出");
+  assert.strictEqual(p.els["dividends"].children.length, n, "列數不變");
+  assert.strictEqual(p.els["dividends-expand"].hidden, true, "展開後鈕收掉");
+  assert.strictEqual(divDate(p, 0), "2026-09-16", "順序不變，最新仍在最上");
+  assert.strictEqual(divDate(p, n - 1), "2004-06-14", "最舊仍在底");
+});
+
+test("股利：檔不存在 → No dividend data.，不列清單、無 Show all 鈕；圖表不受影響", async function () {
   const p = loadPage({ search: "?code=2330", noDividend: true });
   await p.flush();
   assert.strictEqual(p.els["dividends"].children.length, 0);
   assert.match(p.els["dividend-note"].textContent, /No dividend data/);
+  assert.strictEqual(p.els["dividends-expand"].hidden, true, "沒有股利 → 沒有 Show all 鈕");
   assert.ok(svgOf(p), "圖表照樣畫");
 });

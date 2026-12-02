@@ -122,6 +122,9 @@ button.small { padding: .2rem .7rem; font-size: .85rem; }
 }
 .dividend-list li:first-child { border-top: 0; }
 .dividend-list .d-date { font-weight: 600; min-width: 6.5rem; }
+/* 第 8 筆起先收起來，Show all 時 JS 把 class 清掉才露出（15.15） */
+.dividend-list .d-more { display: none; }
+#dividends-expand { margin-top: .5rem; }
 
 .msg { min-height: 1.5em; font-size: .9rem; margin-top: 1rem; }
 .msg.ok { color: var(--ok); }

@@ -1,7 +1,8 @@
 /* js/stock.js —— 個股詳情頁（SPEC 15.6 第一版＋15.7 歷史股價圖＋15.8 自由縮放
    ＋15.9 準星與高低點＋15.10 十字準星讀數改到軸欄、極值點旁標價
    ＋15.11 準星讀數加黃底蓋住舊軸標籤＋15.12 開頁預設最新 3 個月
-   ＋15.13 圖上方 High 綠字／Low 紅字＋15.14 圖下方股利清單（最新在上））
+   ＋15.13 圖上方 High 綠字／Low 紅字＋15.14 圖下方股利清單（最新在上）
+   ＋15.15 股利默認只露 7 筆、Show all 展開全部）
    靜態頁：讀 URL 的 ?code=，中文名查 /data/stock-list.json，
    歷史收盤讀 /data/<code>_<name>/price.csv（欄位：日期,收盤價）。
    圖表是手繪 SVG：零依賴、零 build（Pages build command 是空的，
@@ -25,6 +26,8 @@
   const resetBtn = document.getElementById("zoom-reset");
   const divEl = document.getElementById("dividends");
   const divNote = document.getElementById("dividend-note");
+  const divExpand = document.getElementById("dividends-expand");
+  const DIV_FIRST = 7; // 默認只露 7 筆，其餘收進 .d-more（15.15）
 
   // 圖形幾何（viewBox 座標）與縮放下限
   const W = 720, H = 320;
@@ -103,8 +106,10 @@
         }
         rows.sort(function (a, b) { return b.t - a.t; }); // 最新在上
         if (!rows.length) { divNote.textContent = "No dividend data."; return; }
-        rows.forEach(function (r) {
+        rows.forEach(function (r, i) {
           const li = document.createElement("li");
+          // 第 8 筆起收起來，等 Show all（15.15）
+          if (i >= DIV_FIRST) li.className = "d-more";
           const d = document.createElement("span");
           d.className = "d-date";
           d.textContent = isoDate(r.t);
@@ -123,9 +128,16 @@
           }
           divEl.appendChild(li);
         });
+        if (rows.length > DIV_FIRST) divExpand.hidden = false;
       })
       .catch(function () { divNote.textContent = "No dividend data."; });
   }
+
+  // Show all：把收起來的股利列全展開，然後自己收掉（15.15）
+  divExpand.addEventListener("click", function () {
+    for (let i = 0; i < divEl.children.length; i++) divEl.children[i].className = "";
+    divExpand.hidden = true;
+  });
 
   // price.csv 首列是表頭；日期,收盤價；壞列跳過
   function parseCsv(text) {
