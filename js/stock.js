@@ -1,11 +1,12 @@
-/* js/stock.js —— 個股詳情頁（SPEC 15.6 第一版＋15.7 歷史股價圖＋15.8 自由縮放）
+/* js/stock.js —— 個股詳情頁（SPEC 15.6 第一版＋15.7 歷史股價圖＋15.8 自由縮放＋15.9 準星與高低點）
    靜態頁：讀 URL 的 ?code=，中文名查 /data/stock-list.json，
    歷史收盤讀 /data/<code>_<name>/price.csv（欄位：日期,收盤價）。
    圖表是手繪 SVG：零依賴、零 build（Pages build command 是空的，
    引圖表庫要嘛加 build 要嘛掛 CDN，兩條都離開現況慣例）。
-   縮放（SPEC 15.8）：wheel 以游標為錨點縮放、拖曳平移、雙擊／Reset zoom 復原；
+   縮放（15.8）：wheel 以游標為錨點縮放、拖曳平移、雙擊／Reset zoom 復原；
    手機兩指縮放＋單指平移（#chart 的 touch-action:none → 在圖上單指是平移不是捲頁）。
-   縮放時 Y 軸照可見範圍重新取 min/max。
+   準星（15.9）：滑鼠指過去 → 垂直準星線＋該日圓點＋圖左上角讀數（日期＋收盤價）；
+   縮放範圍內最高／最低：綠點／紅點標在圖上，圖上方一列文字列日期與價。
    使用者看到的字串全英文（SPEC 12），註解維持中文。
    資料層已知事實（先照實畫）：price.csv 末列是抓取當下的盤中報價不是收盤；
    收盤欄未調整 vs 調整後掛未決 → 未調整時 2330 會看到 45 個除息跳水點。 */
@@ -24,10 +25,15 @@
   const PAD = { t: 14, r: 12, b: 26, l: 52 };
   const DAY = 86400000;
   const MIN_SPAN = 7 * DAY; // 最小縮放視窗＝7 天
+  const NS = "http://www.w3.org/2000/svg";
 
-  let pts = [];    // 全部資料 [{t, p}]
-  let full = null; // {a, b} 全範圍
-  let view = null; // {a, b} 目前可見範圍（縮放／平移改它）
+  let pts = [];        // 全部資料 [{t, p}]
+  let full = null;     // {a, b} 全範圍
+  let view = null;     // {a, b} 目前可見範圍
+  let viewScale = null; // 最近一次 renderChart 的座標換算 {x0, x1, pmin, pmax}
+  let currentSvg = null;
+  let hoverG = null;   // 準星（垂直線＋圓點）
+  let tip = null;      // 準星讀數（日期＋收盤價）
 
   function unknown() {
     title.textContent = code || "Stock";
@@ -81,15 +87,34 @@
     return out;
   }
 
+  function p2(n) { return (n < 10 ? "0" : "") + n; }
+  function isoDate(t) {
+    const d = new Date(t);
+    return d.getUTCFullYear() + "-" + p2(d.getUTCMonth() + 1) + "-" + p2(d.getUTCDate());
+  }
+  function fmtPrice(p) { return p.toLocaleString("en-US", { maximumFractionDigits: 1 }); }
+
+  // 找時間上最接近的一個點（pts 依 t 排序，二分）
+  function nearest(t) {
+    if (t <= pts[0].t) return pts[0];
+    if (t >= pts[pts.length - 1].t) return pts[pts.length - 1];
+    let lo = 0, hi = pts.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (pts[mid].t < t) lo = mid; else hi = mid;
+    }
+    return (t - pts[lo].t <= pts[hi].t - t) ? pts[lo] : pts[hi];
+  }
+
   // 重畫：X＝view 時間範圍、Y＝可見點位的 min/max（照實縮放）
   function renderChart() {
-    chartNote.textContent = "";
-    const NS = "http://www.w3.org/2000/svg";
-    while (chartEl.children.length > 0) chartEl.removeChild(chartEl.children[0]);
+    hideHover();
+    if (currentSvg) { chartEl.removeChild(currentSvg); currentSvg = null; }
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", "0 0 " + W + " " + H);
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", "Price history chart");
+    currentSvg = svg;
 
     // 可見點位（兩端各多留一天，讓折線接到畫面邊緣）
     const vis = [];
@@ -106,6 +131,7 @@
     const span = (pmax - pmin) || 1;
     pmin -= span * 0.05;
     pmax += span * 0.05;
+    viewScale = { x0: x0, x1: x1, pmin: pmin, pmax: pmax };
     const X = function (t) { return PAD.l + (t - x0) / ((x1 - x0) || 1) * (W - PAD.l - PAD.r); };
     const Y = function (p) { return H - PAD.b - (p - pmin) / (pmax - pmin) * (H - PAD.t - PAD.b); };
     const make = function (tag, attrs) {
@@ -138,6 +164,27 @@
       points += X(vis[i].t).toFixed(1) + "," + Y(vis[i].p).toFixed(1) + " ";
     }
     svg.appendChild(make("polyline", { points: points, fill: "none", stroke: "#1c1c1c", "stroke-width": 1.2 }));
+
+    // 可見範圍內的最高／最低（15.9）：圖上標點＋圖上方文字
+    let hi = null, lo = null;
+    for (let i = 0; i < vis.length; i++) {
+      const v = vis[i];
+      if (v.t < view.a || v.t > view.b) continue;
+      if (!hi || v.p > hi.p) hi = v;
+      if (!lo || v.p < lo.p) lo = v;
+    }
+    if (hi) {
+      svg.appendChild(make("circle", { cx: X(hi.t), cy: Y(hi.p), r: 4, fill: "#1a6b34" }));
+    }
+    if (lo) {
+      svg.appendChild(make("circle", { cx: X(lo.t), cy: Y(lo.p), r: 4, fill: "#a12626" }));
+    }
+    if (hi && lo) {
+      chartNote.textContent = "High " + fmtPrice(hi.p) + " (" + isoDate(hi.t) + ") \u00b7 Low " + fmtPrice(lo.p) + " (" + isoDate(lo.t) + ")";
+    } else {
+      chartNote.textContent = "";
+    }
+
     chartEl.appendChild(svg);
     resetBtn.hidden = (view.a <= full.a && view.b >= full.b);
   }
@@ -146,7 +193,6 @@
   function xTicks(a, b) {
     const days = (b - a) / DAY;
     const out = [];
-    const p2 = function (n) { return (n < 10 ? "0" : "") + n; };
     const aYear = new Date(a).getUTCFullYear(), bYear = new Date(b).getUTCFullYear();
     if (days > 1500) {
       const step = days > 3650 ? 5 : 1;
@@ -190,9 +236,15 @@
     renderChart();
   }
 
-  // 縮放／平移接線（只綁一次；綁在 #chart 上，svg 重畫不影響）
+  // 準星：拿掉準星線與圓點、收掉讀數
+  function hideHover() {
+    if (hoverG && hoverG.parentNode) { hoverG.parentNode.removeChild(hoverG); hoverG = null; }
+    if (tip) tip.style.display = "none";
+  }
+
+  // 縮放／平移／準星接線（只綁一次；綁在 #chart 上，svg 重畫不影響）
   function bindChartEvents() {
-    const svgNode = function () { return chartEl.children[0] || null; };
+    const svgNode = function () { return currentSvg; };
     const clientXToTime = function (clientX) {
       const svg = svgNode();
       if (!svg) return null;
@@ -201,6 +253,48 @@
       const frac = (px - PAD.l) / (W - PAD.l - PAD.r);
       return view.a + Math.min(1, Math.max(0, frac)) * (view.b - view.a);
     };
+
+    // 準星讀數（固定在圖左上角；pointer 指到哪一天就讀那一天）
+    tip = document.createElement("div");
+    tip.className = "chart-tip";
+    tip.style.display = "none";
+    chartEl.appendChild(tip);
+
+    chartEl.addEventListener("mousemove", function (e) {
+      if (drag) return;
+      const svg = svgNode();
+      if (!svg || !viewScale) return;
+      const rect = svg.getBoundingClientRect();
+      const px = (e.clientX - rect.left) / rect.width * W;
+      if (px < PAD.l || px > W - PAD.r) { hideHover(); return; }
+      const t = view.a + (px - PAD.l) / (W - PAD.l - PAD.r) * (view.b - view.a);
+      const pt = nearest(Math.min(full.b, Math.max(full.a, t)));
+      const x = PAD.l + (pt.t - viewScale.x0) / ((viewScale.x1 - viewScale.x0) || 1) * (W - PAD.l - PAD.r);
+      const y = H - PAD.b - (pt.p - viewScale.pmin) / (viewScale.pmax - viewScale.pmin) * (H - PAD.t - PAD.b);
+      if (hoverG && hoverG.parentNode) hoverG.parentNode.removeChild(hoverG);
+      hoverG = document.createElementNS(NS, "g");
+      const ln = document.createElementNS(NS, "line");
+      ln.setAttribute("x1", x); ln.setAttribute("y1", PAD.t);
+      ln.setAttribute("x2", x); ln.setAttribute("y2", H - PAD.b);
+      ln.setAttribute("stroke", "#999"); ln.setAttribute("stroke-dasharray", "3,3");
+      hoverG.appendChild(ln);
+      const dot = document.createElementNS(NS, "circle");
+      dot.setAttribute("cx", x); dot.setAttribute("cy", y); dot.setAttribute("r", 3.5);
+      dot.setAttribute("fill", "#1c1c1c");
+      hoverG.appendChild(dot);
+      svg.appendChild(hoverG);
+      tip.textContent = "";
+      const d = document.createElement("span");
+      d.className = "tip-date";
+      d.textContent = isoDate(pt.t);
+      const c = document.createElement("span");
+      c.className = "tip-close";
+      c.textContent = "Close " + fmtPrice(pt.p);
+      tip.appendChild(d);
+      tip.appendChild(c);
+      tip.style.display = "block";
+    });
+    chartEl.addEventListener("mouseleave", hideHover);
 
     // 滾輪縮放：以游標下的時間為錨點
     chartEl.addEventListener("wheel", function (e) {

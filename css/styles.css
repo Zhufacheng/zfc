@@ -101,11 +101,27 @@ button.small { padding: .2rem .7rem; font-size: .85rem; }
 /* 清單列的 Remove 靠最右（2026-12-02 使用者裁決）：flex 列尾 */
 .stock-results .row-end { margin-left: auto; }
 
-/* 個股詳情頁的歷史股價圖（SPEC 15.7／15.8）：viewBox 等比縮放；
+/* 個股詳情頁的歷史股價圖（SPEC 15.7～15.9）：viewBox 等比縮放；
    touch-action:none → 手機在圖上單指是平移圖表、不是捲頁 */
-#chart { touch-action: none; }
+#chart { position: relative; touch-action: none; }
 #chart svg { display: block; width: 100%; height: auto; }
 #chart-bar h2 { margin-bottom: 0; }
+/* 準星讀數（15.9）：固定在圖左上角，指到哪一天讀哪一天 */
+.chart-tip {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: .15rem .5rem;
+  font-size: .8rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.chart-tip .tip-date { display: block; font-weight: 600; }
+.chart-tip .tip-close { color: var(--muted); }
 
 .msg { min-height: 1.5em; font-size: .9rem; margin-top: 1rem; }
 .msg.ok { color: var(--ok); }

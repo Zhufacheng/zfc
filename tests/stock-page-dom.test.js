@@ -1,8 +1,9 @@
-/* tests/stock-page-dom.test.js —— 測個股詳情頁（js/stock.js，SPEC 15.6／15.7／15.8）
+/* tests/stock-page-dom.test.js —— 測個股詳情頁（js/stock.js，SPEC 15.6～15.9）
 
    假 DOM 只有 stock-title／stock-note／chart-note／chart／zoom-reset 五格＋
-   document.createElementNS（手繪 SVG 圖表）＋事件與 getBoundingClientRect
-   （15.8 的縮放／平移用）。/data/stock-list.json 與 price.csv 讀 repo 真檔。
+   document.createElementNS（手繪 SVG 圖表）＋document.createElement（15.9
+   準星讀數的 div/span）＋事件與 getBoundingClientRect（15.8 的縮放／平移用）。
+   /data/stock-list.json 與 price.csv 讀 repo 真檔。
 
    跑法：node --test tests/*.test.js
 */
@@ -27,6 +28,7 @@ function makeEl(id, hidden) {
   let text = "";
   const e = {
     id: id, hidden: !!hidden, attrs: {}, dataset: {}, listeners: {},
+    style: {}, className: "",
     children: [], parentNode: null,
     setAttribute: function (k, v) { this.attrs[k] = String(v); },
     getAttribute: function (k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
@@ -63,7 +65,8 @@ function loadPage(opts) {
     console: console,
     document: {
       getElementById: function (id) { return Object.prototype.hasOwnProperty.call(els, id) ? els[id] : null; },
-      createElementNS: function (ns, tag) { return makeEl(tag); }
+      createElementNS: function (ns, tag) { return makeEl(tag); },
+      createElement: function (tag) { return makeEl(tag); }
     },
     location: { search: o.search || "" },
     addEventListener: function (t, fn) { (eventListeners[t] = eventListeners[t] || []).push(fn); },
@@ -100,15 +103,40 @@ function loadPage(opts) {
   };
 }
 
+// 15.9 起 #chart 的兒子是 [tip(div), svg]（或 svg 重畫後 [tip, svg]），
+// 一律用 viewBox 認出 svg，不靠位置
+function svgOf(p) {
+  return p.els["chart"].children.filter(function (c) { return c.getAttribute("viewBox") !== null; })[0] || null;
+}
 function countPoints(p) {
-  const svg = p.els["chart"].children[0];
+  const svg = svgOf(p);
   const poly = svg && svg.children.filter(function (c) { return c.getAttribute("points") !== null; })[0];
   return poly ? poly.getAttribute("points").trim().split(/\s+/).length : 0;
 }
 function pointsString(p) {
-  const svg = p.els["chart"].children[0];
+  const svg = svgOf(p);
   const poly = svg && svg.children.filter(function (c) { return c.getAttribute("points") !== null; })[0];
   return poly ? poly.getAttribute("points") : null;
+}
+function tipOf(p) {
+  return p.els["chart"].children.filter(function (c) { return c.className === "chart-tip"; })[0] || null;
+}
+// 照 stock.js 的 parseCsv 邏輯讀真檔，算出某範圍內的最高／最低
+function hiLoInRange(code, a, b) {
+  const name = code === "5534" ? "長虹" : "臺積電";
+  const file = path.join(REPO, "data", code + "_" + name, "price.csv");
+  const lines = fs.readFileSync(file, "utf-8").trim().split("\n");
+  let hi = null, lo = null;
+  for (let i = 1; i < lines.length; i++) {
+    const col = lines[i].split(",");
+    const t = Date.parse(col[0]);
+    const p = Number(col[1]);
+    if (!isFinite(t) || !isFinite(p)) continue;
+    if (t < a || t > b) continue;
+    if (!hi || p > hi.p) hi = { t: t, p: p };
+    if (!lo || p < lo.p) lo = { t: t, p: p };
+  }
+  return { hi: hi, lo: lo };
 }
 const noop = function () {};
 function wheel(p, clientX, deltaY) {
@@ -134,9 +162,9 @@ test("?code=2330：代碼＋中文名", async function () {
 test("?code=2330：圖表點數＝price.csv 列數（減表頭）", async function () {
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
-  assert.ok(p.els["chart"].children.length === 1, "要有 SVG");
+  assert.ok(svgOf(p), "要有 SVG");
   assert.strictEqual(countPoints(p), priceRows("2330"), "折線點數要等于 CSV 資料列數");
-  assert.strictEqual(p.els["chart-note"].textContent, "");
+  assert.match(p.els["chart-note"].textContent, /^High .+ \(\d{4}-\d{2}-\d{2}\) · Low .+ \(\d{4}-\d{2}-\d{2}\)$/, "全範圍也要有高低點文字");
   assert.strictEqual(p.els["zoom-reset"].hidden, true, "全範圍時 Reset 鈕隱藏");
 });
 
@@ -213,4 +241,97 @@ test("沒有 code 參數：不畫圖，顯示說明", async function () {
   assert.strictEqual(p.els["stock-title"].textContent, "Stock");
   assert.match(p.els["stock-note"].textContent, /No stock selected/);
   assert.strictEqual(p.els["chart"].children.length, 0);
+});
+
+function p2(n) { return (n < 10 ? "0" : "") + n; }
+function isoDate(t) {
+  const d = new Date(t);
+  return d.getUTCFullYear() + "-" + p2(d.getUTCMonth() + 1) + "-" + p2(d.getUTCDate());
+}
+function fmtPrice(p) { return p.toLocaleString("en-US", { maximumFractionDigits: 1 }); }
+function firstLastT(code) {
+  const name = code === "5534" ? "長虹" : "臺積電";
+  const file = path.join(REPO, "data", code + "_" + name, "price.csv");
+  const lines = fs.readFileSync(file, "utf-8").trim().split("\n");
+  const out = [];
+  for (let i = 1; i < lines.length; i++) {
+    const col = lines[i].split(",");
+    const t = Date.parse(col[0]);
+    const p = Number(col[1]);
+    if (!isFinite(t) || !isFinite(p)) continue;
+    out.push({ t: t, p: p });
+  }
+  return { a: out[0].t, b: out[out.length - 1].t, pts: out };
+}
+
+test("準星：滑鼠指過去 → 左上角讀數＝該日日期＋收盤價，圖上畫準星線與圓點", async function () {
+  const p = loadPage({ search: "?code=2330" });
+  await p.flush();
+  const { a, b, pts } = firstLastT("2330");
+  const W = 720, PAD = { l: 52, r: 12 };
+  const clientX = 360;
+  // 照 stock.js 的換算找出游標下的時間，再 linear scan 最近點（與二分同結果）
+  const t = a + (clientX - PAD.l) / (W - PAD.l - PAD.r) * (b - a);
+  let best = pts[0];
+  for (let i = 1; i < pts.length; i++) {
+    if (Math.abs(pts[i].t - t) < Math.abs(best.t - t)) best = pts[i];
+  }
+  p.els["chart"].dispatch("mousemove", { clientX: clientX, clientY: 160 });
+  const tip = tipOf(p);
+  assert.ok(tip, "要有準星讀數的 div");
+  assert.strictEqual(tip.style.display, "block");
+  assert.strictEqual(tip.children.length, 2, "日期與收盤價兩段");
+  assert.strictEqual(tip.children[0].className, "tip-date");
+  assert.strictEqual(tip.children[0].textContent, isoDate(best.t), "讀數日期＝游標下最接近的交易日");
+  assert.strictEqual(tip.children[1].className, "tip-close");
+  assert.strictEqual(tip.children[1].textContent, "Close " + fmtPrice(best.p), "讀數收盤價＝該日收盤");
+  // 圖上的準星：一條虛線＋一個圓點
+  const svg = svgOf(p);
+  const gs = svg.children.filter(function (c) { return c.id === "g"; });
+  assert.strictEqual(gs.length, 1, "準星群組一個");
+  const kinds = gs[0].children.map(function (c) { return c.id; });
+  assert.deepStrictEqual(kinds, ["line", "circle"]);
+  assert.strictEqual(gs[0].children[0].getAttribute("stroke-dasharray"), "3,3", "準星線是虛線");
+});
+
+test("準星：滑鼠離開 → 讀數收起、準星線拿掉", async function () {
+  const p = loadPage({ search: "?code=2330" });
+  await p.flush();
+  p.els["chart"].dispatch("mousemove", { clientX: 360, clientY: 160 });
+  assert.strictEqual(tipOf(p).style.display, "block");
+  p.els["chart"].dispatch("mouseleave", {});
+  assert.strictEqual(tipOf(p).style.display, "none");
+  assert.strictEqual(svgOf(p).children.filter(function (c) { return c.id === "g"; }).length, 0);
+});
+
+test("高低點：全範圍時圖上綠點紅點各一，文字＝price.csv 的全期最高／最低", async function () {
+  const p = loadPage({ search: "?code=2330" });
+  await p.flush();
+  const { a, b } = firstLastT("2330");
+  const { hi, lo } = hiLoInRange("2330", a, b);
+  assert.strictEqual(
+    p.els["chart-note"].textContent,
+    "High " + fmtPrice(hi.p) + " (" + isoDate(hi.t) + ") · Low " + fmtPrice(lo.p) + " (" + isoDate(lo.t) + ")"
+  );
+  const circles = svgOf(p).children.filter(function (c) { return c.id === "circle"; });
+  const fills = circles.map(function (c) { return c.getAttribute("fill"); }).sort();
+  assert.deepStrictEqual(fills, ["#1a6b34", "#a12626"], "最高綠點、最低紅點各一");
+});
+
+test("高低點：縮放後跟著可見範圍變（一次輪縮後照公式重算對得上）", async function () {
+  const p = loadPage({ search: "?code=2330" });
+  await p.flush();
+  const { a, b } = firstLastT("2330");
+  const W = 720, PAD = { l: 52, r: 12 };
+  // clientX=360 處縮放一次（f=1.2）後的 view，照 stock.js 的公式算
+  const ta = a + (360 - PAD.l) / (W - PAD.l - PAD.r) * (b - a);
+  const na = ta - (ta - a) / 1.2;
+  const nb = ta + (b - ta) / 1.2;
+  wheel(p, 360, -100);
+  await p.flush();
+  const { hi, lo } = hiLoInRange("2330", na, nb);
+  assert.strictEqual(
+    p.els["chart-note"].textContent,
+    "High " + fmtPrice(hi.p) + " (" + isoDate(hi.t) + ") · Low " + fmtPrice(lo.p) + " (" + isoDate(lo.t) + ")"
+  );
 });

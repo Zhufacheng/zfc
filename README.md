@@ -61,7 +61,7 @@ node --test tests/*.test.js     # 不要用 `node --test tests/`，本機 node 2
 - **清單存 Supabase**：`public.watchlist`（`user_id`＋`code`＋`added_at`，primary key `(user_id, code)`），RLS 三條 policy 只讓本人讀寫自己的列。建表 SQL 在 `sql/watchlist.sql`（冪等），分工照舊：**助手寫 SQL、使用者在 dashboard 的 SQL Editor 貼著跑**。
 - **登入門檻**：搜尋公開；Add／Remove／看自己的清單要登入（未登入按 Add 跳 `/account/?tab=signin&next=…`）。
 - 清單以**代碼**為準，名稱顯示時才對 `stock-list.json`。
-- **個股詳情頁第一版**（SPEC 15.6～15.8）：搜尋結果與清單的股票名稱是連結，指向 `/stock-analysis/stock/?code=<code>`；顯示代碼＋中文名＋左上角返回鈕（回工具頁）＋**歷史股價折線圖**（手繪 SVG，讀 `data/<code>_<name>/price.csv`；**可自由縮放**：滾輪／拖曳／雙擊復原／`Reset zoom` 鈕，手機兩指縮放＋單指平移；股利、估值等內容未動工）。
+- **個股詳情頁第一版**（SPEC 15.6～15.9）：搜尋結果與清單的股票名稱是連結，指向 `/stock-analysis/stock/?code=<code>`；顯示代碼＋中文名＋左上角返回鈕（回工具頁）＋**歷史股價折線圖**（手繪 SVG，讀 `data/<code>_<name>/price.csv`；**可自由縮放**：滾輪／拖曳／雙擊復原／`Reset zoom` 鈕，手機兩指縮放＋單指平移；**滑鼠準星**：指到哪一天，圖左上角讀出該日日期與收盤價；**綠點／紅點**標出目前縮放範圍內的最高與最低收盤，圖上方一列文字列日期與價，隨縮放變；股利、估值等內容未動工）。
 
 ## 資料層（2026-12-01 開工：股價與股利）
 
