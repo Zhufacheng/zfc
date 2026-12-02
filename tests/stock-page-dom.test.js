@@ -1,8 +1,8 @@
-/* tests/stock-page-dom.test.js —— 測個股詳情頁（js/stock.js，SPEC 15.6～15.9）
+/* tests/stock-page-dom.test.js —— 測個股詳情頁（js/stock.js，SPEC 15.6～15.10）
 
    假 DOM 只有 stock-title／stock-note／chart-note／chart／zoom-reset 五格＋
-   document.createElementNS（手繪 SVG 圖表）＋document.createElement（15.9
-   準星讀數的 div/span）＋事件與 getBoundingClientRect（15.8 的縮放／平移用）。
+   document.createElementNS（手繪 SVG 圖表與十字準星）＋事件與
+   getBoundingClientRect（15.8 的縮放／平移用）。
    /data/stock-list.json 與 price.csv 讀 repo 真檔。
 
    跑法：node --test tests/*.test.js
@@ -28,7 +28,6 @@ function makeEl(id, hidden) {
   let text = "";
   const e = {
     id: id, hidden: !!hidden, attrs: {}, dataset: {}, listeners: {},
-    style: {}, className: "",
     children: [], parentNode: null,
     setAttribute: function (k, v) { this.attrs[k] = String(v); },
     getAttribute: function (k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
@@ -65,8 +64,7 @@ function loadPage(opts) {
     console: console,
     document: {
       getElementById: function (id) { return Object.prototype.hasOwnProperty.call(els, id) ? els[id] : null; },
-      createElementNS: function (ns, tag) { return makeEl(tag); },
-      createElement: function (tag) { return makeEl(tag); }
+      createElementNS: function (ns, tag) { return makeEl(tag); }
     },
     location: { search: o.search || "" },
     addEventListener: function (t, fn) { (eventListeners[t] = eventListeners[t] || []).push(fn); },
@@ -117,9 +115,6 @@ function pointsString(p) {
   const svg = svgOf(p);
   const poly = svg && svg.children.filter(function (c) { return c.getAttribute("points") !== null; })[0];
   return poly ? poly.getAttribute("points") : null;
-}
-function tipOf(p) {
-  return p.els["chart"].children.filter(function (c) { return c.className === "chart-tip"; })[0] || null;
 }
 // 照 stock.js 的 parseCsv 邏輯讀真檔，算出某範圍內的最高／最低
 function hiLoInRange(code, a, b) {
@@ -264,11 +259,11 @@ function firstLastT(code) {
   return { a: out[0].t, b: out[out.length - 1].t, pts: out };
 }
 
-test("準星：滑鼠指過去 → 左上角讀數＝該日日期＋收盤價，圖上畫準星線與圓點", async function () {
+test("十字準星：直虛線＋橫虛線＋圓點；價在橫線左端（Y 軸欄）、日期在直線下方（X 軸欄）", async function () {
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
   const { a, b, pts } = firstLastT("2330");
-  const W = 720, PAD = { l: 52, r: 12 };
+  const W = 720, H = 320, PAD = { t: 14, l: 52, r: 12, b: 26 };
   const clientX = 360;
   // 照 stock.js 的換算找出游標下的時間，再 linear scan 最近點（與二分同結果）
   const t = a + (clientX - PAD.l) / (W - PAD.l - PAD.r) * (b - a);
@@ -277,30 +272,36 @@ test("準星：滑鼠指過去 → 左上角讀數＝該日日期＋收盤價，
     if (Math.abs(pts[i].t - t) < Math.abs(best.t - t)) best = pts[i];
   }
   p.els["chart"].dispatch("mousemove", { clientX: clientX, clientY: 160 });
-  const tip = tipOf(p);
-  assert.ok(tip, "要有準星讀數的 div");
-  assert.strictEqual(tip.style.display, "block");
-  assert.strictEqual(tip.children.length, 2, "日期與收盤價兩段");
-  assert.strictEqual(tip.children[0].className, "tip-date");
-  assert.strictEqual(tip.children[0].textContent, isoDate(best.t), "讀數日期＝游標下最接近的交易日");
-  assert.strictEqual(tip.children[1].className, "tip-close");
-  assert.strictEqual(tip.children[1].textContent, "Close " + fmtPrice(best.p), "讀數收盤價＝該日收盤");
-  // 圖上的準星：一條虛線＋一個圓點
   const svg = svgOf(p);
-  const gs = svg.children.filter(function (c) { return c.id === "g"; });
-  assert.strictEqual(gs.length, 1, "準星群組一個");
-  const kinds = gs[0].children.map(function (c) { return c.id; });
-  assert.deepStrictEqual(kinds, ["line", "circle"]);
-  assert.strictEqual(gs[0].children[0].getAttribute("stroke-dasharray"), "3,3", "準星線是虛線");
+  const g = svg.children.filter(function (c) { return c.id === "g"; })[0];
+  assert.ok(g, "要有準星群組");
+  const kinds = g.children.map(function (c) { return c.id; });
+  assert.deepStrictEqual(kinds, ["line", "line", "circle", "text", "text"], "直線＋橫線＋圓點＋價＋日期");
+  const [vln, hln, dot, price, date] = g.children;
+  assert.strictEqual(vln.getAttribute("x1"), vln.getAttribute("x2"), "直線垂直");
+  assert.strictEqual(hln.getAttribute("y1"), hln.getAttribute("y2"), "橫線水平");
+  assert.strictEqual(vln.getAttribute("stroke-dasharray"), "3,3");
+  assert.strictEqual(hln.getAttribute("stroke-dasharray"), "3,3");
+  assert.strictEqual(dot.getAttribute("cx"), vln.getAttribute("x1"), "圓點在直線上");
+  assert.strictEqual(dot.getAttribute("cy"), hln.getAttribute("y1"), "圓點在橫線上");
+  // 收盤價：橫線左端、跟 Y 軸價標籤同一格（x＝PAD.l-6、右對齊）
+  assert.strictEqual(price.textContent, fmtPrice(best.p), "價＝該日收盤");
+  assert.strictEqual(price.getAttribute("x"), String(PAD.l - 6));
+  assert.strictEqual(price.getAttribute("text-anchor"), "end");
+  assert.strictEqual(price.getAttribute("y"), String(Number(hln.getAttribute("y1")) + 4), "跟橫線同一高度");
+  // 日期：直線下方、跟 X 軸日期標籤同一格（y＝H-PAD.b+16）
+  assert.strictEqual(date.textContent, isoDate(best.t), "日期＝該日");
+  assert.strictEqual(date.getAttribute("y"), String(H - PAD.b + 16));
+  assert.strictEqual(date.getAttribute("text-anchor"), "middle");
+  assert.strictEqual(p.els["chart"].children.length, 1, "左上角讀數已拿掉，#chart 只剩 svg");
 });
 
-test("準星：滑鼠離開 → 讀數收起、準星線拿掉", async function () {
+test("十字準星：滑鼠離開 → 十字線與兩端讀數全拿掉", async function () {
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
   p.els["chart"].dispatch("mousemove", { clientX: 360, clientY: 160 });
-  assert.strictEqual(tipOf(p).style.display, "block");
+  assert.strictEqual(svgOf(p).children.filter(function (c) { return c.id === "g"; }).length, 1);
   p.els["chart"].dispatch("mouseleave", {});
-  assert.strictEqual(tipOf(p).style.display, "none");
   assert.strictEqual(svgOf(p).children.filter(function (c) { return c.id === "g"; }).length, 0);
 });
 
@@ -316,6 +317,15 @@ test("高低點：全範圍時圖上綠點紅點各一，文字＝price.csv 的�
   const circles = svgOf(p).children.filter(function (c) { return c.id === "circle"; });
   const fills = circles.map(function (c) { return c.getAttribute("fill"); }).sort();
   assert.deepStrictEqual(fills, ["#1a6b34", "#a12626"], "最高綠點、最低紅點各一");
+  // 點旁標價（15.10）：綠字＝最高價、紅字＝最低價（axis 標籤 fill 是 #666，不會混進來）
+  const hiLbls = svgOf(p).children.filter(function (c) {
+    return c.id === "text" && c.getAttribute("fill") === "#1a6b34";
+  }).map(function (c) { return c.textContent; });
+  const loLbls = svgOf(p).children.filter(function (c) {
+    return c.id === "text" && c.getAttribute("fill") === "#a12626";
+  }).map(function (c) { return c.textContent; });
+  assert.deepStrictEqual(hiLbls, [fmtPrice(hi.p)], "最高點旁邊標出最高價");
+  assert.deepStrictEqual(loLbls, [fmtPrice(lo.p)], "最低點旁邊標出最低價");
 });
 
 test("高低點：縮放後跟著可見範圍變（一次輪縮後照公式重算對得上）", async function () {

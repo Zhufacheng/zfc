@@ -1,12 +1,14 @@
-/* js/stock.js —— 個股詳情頁（SPEC 15.6 第一版＋15.7 歷史股價圖＋15.8 自由縮放＋15.9 準星與高低點）
+/* js/stock.js —— 個股詳情頁（SPEC 15.6 第一版＋15.7 歷史股價圖＋15.8 自由縮放
+   ＋15.9 準星與高低點＋15.10 十字準星讀數改到軸欄、極值點旁標價）
    靜態頁：讀 URL 的 ?code=，中文名查 /data/stock-list.json，
    歷史收盤讀 /data/<code>_<name>/price.csv（欄位：日期,收盤價）。
    圖表是手繪 SVG：零依賴、零 build（Pages build command 是空的，
    引圖表庫要嘛加 build 要嘛掛 CDN，兩條都離開現況慣例）。
    縮放（15.8）：wheel 以游標為錨點縮放、拖曳平移、雙擊／Reset zoom 復原；
    手機兩指縮放＋單指平移（#chart 的 touch-action:none → 在圖上單指是平移不是捲頁）。
-   準星（15.9）：滑鼠指過去 → 垂直準星線＋該日圓點＋圖左上角讀數（日期＋收盤價）；
-   縮放範圍內最高／最低：綠點／紅點標在圖上，圖上方一列文字列日期與價。
+   準星（15.9＋15.10）：滑鼠指過去 → 直虛線＋橫虛線十字＋該日圓點；
+   收盤價讀數在橫線左端（跟 Y 軸價欄同一格）、日期讀數在直線下方（跟 X 軸日期欄同一格）。
+   縮放範圍內最高／最低：綠點／紅點標在圖上（點旁標價），圖上方一列文字列日期與價。
    使用者看到的字串全英文（SPEC 12），註解維持中文。
    資料層已知事實（先照實畫）：price.csv 末列是抓取當下的盤中報價不是收盤；
    收盤欄未調整 vs 調整後掛未決 → 未調整時 2330 會看到 45 個除息跳水點。 */
@@ -32,8 +34,7 @@
   let view = null;     // {a, b} 目前可見範圍
   let viewScale = null; // 最近一次 renderChart 的座標換算 {x0, x1, pmin, pmax}
   let currentSvg = null;
-  let hoverG = null;   // 準星（垂直線＋圓點）
-  let tip = null;      // 準星讀數（日期＋收盤價）
+  let hoverG = null;   // 準星（十字虛線＋圓點＋價／日期讀數）
 
   function unknown() {
     title.textContent = code || "Stock";
@@ -165,7 +166,7 @@
     }
     svg.appendChild(make("polyline", { points: points, fill: "none", stroke: "#1c1c1c", "stroke-width": 1.2 }));
 
-    // 可見範圍內的最高／最低（15.9）：圖上標點＋圖上方文字
+    // 可見範圍內的最高／最低（15.9；15.10 點旁加價）：圖上標點＋圖上方文字
     let hi = null, lo = null;
     for (let i = 0; i < vis.length; i++) {
       const v = vis[i];
@@ -175,9 +176,15 @@
     }
     if (hi) {
       svg.appendChild(make("circle", { cx: X(hi.t), cy: Y(hi.p), r: 4, fill: "#1a6b34" }));
+      const hiLbl = make("text", { x: X(hi.t), y: Y(hi.p) - 8, "font-size": 11, "font-weight": 600, fill: "#1a6b34", "text-anchor": "middle" });
+      hiLbl.textContent = fmtPrice(hi.p);
+      svg.appendChild(hiLbl);
     }
     if (lo) {
       svg.appendChild(make("circle", { cx: X(lo.t), cy: Y(lo.p), r: 4, fill: "#a12626" }));
+      const loLbl = make("text", { x: X(lo.t), y: Y(lo.p) + 15, "font-size": 11, "font-weight": 600, fill: "#a12626", "text-anchor": "middle" });
+      loLbl.textContent = fmtPrice(lo.p);
+      svg.appendChild(loLbl);
     }
     if (hi && lo) {
       chartNote.textContent = "High " + fmtPrice(hi.p) + " (" + isoDate(hi.t) + ") \u00b7 Low " + fmtPrice(lo.p) + " (" + isoDate(lo.t) + ")";
@@ -236,10 +243,9 @@
     renderChart();
   }
 
-  // 準星：拿掉準星線與圓點、收掉讀數
+  // 準星：拿掉十字虛線、圓點與兩端讀數
   function hideHover() {
     if (hoverG && hoverG.parentNode) { hoverG.parentNode.removeChild(hoverG); hoverG = null; }
-    if (tip) tip.style.display = "none";
   }
 
   // 縮放／平移／準星接線（只綁一次；綁在 #chart 上，svg 重畫不影響）
@@ -254,12 +260,8 @@
       return view.a + Math.min(1, Math.max(0, frac)) * (view.b - view.a);
     };
 
-    // 準星讀數（固定在圖左上角；pointer 指到哪一天就讀那一天）
-    tip = document.createElement("div");
-    tip.className = "chart-tip";
-    tip.style.display = "none";
-    chartEl.appendChild(tip);
-
+    // 十字準星：指到哪一天讀哪一天（15.10）；
+    // 收盤價讀數放橫線左端、跟 Y 軸價欄同一格；日期讀數放直線下方、跟 X 軸日期欄同一格
     chartEl.addEventListener("mousemove", function (e) {
       if (drag) return;
       const svg = svgNode();
@@ -273,26 +275,39 @@
       const y = H - PAD.b - (pt.p - viewScale.pmin) / (viewScale.pmax - viewScale.pmin) * (H - PAD.t - PAD.b);
       if (hoverG && hoverG.parentNode) hoverG.parentNode.removeChild(hoverG);
       hoverG = document.createElementNS(NS, "g");
-      const ln = document.createElementNS(NS, "line");
-      ln.setAttribute("x1", x); ln.setAttribute("y1", PAD.t);
-      ln.setAttribute("x2", x); ln.setAttribute("y2", H - PAD.b);
-      ln.setAttribute("stroke", "#999"); ln.setAttribute("stroke-dasharray", "3,3");
-      hoverG.appendChild(ln);
+      // 直虛線（該日位置）
+      const vln = document.createElementNS(NS, "line");
+      vln.setAttribute("x1", x); vln.setAttribute("y1", PAD.t);
+      vln.setAttribute("x2", x); vln.setAttribute("y2", H - PAD.b);
+      vln.setAttribute("stroke", "#999"); vln.setAttribute("stroke-dasharray", "3,3");
+      hoverG.appendChild(vln);
+      // 橫虛線（該日收盤價位置）
+      const hln = document.createElementNS(NS, "line");
+      hln.setAttribute("x1", PAD.l); hln.setAttribute("y1", y);
+      hln.setAttribute("x2", W - PAD.r); hln.setAttribute("y2", y);
+      hln.setAttribute("stroke", "#999"); hln.setAttribute("stroke-dasharray", "3,3");
+      hoverG.appendChild(hln);
+      // 交點圓點
       const dot = document.createElementNS(NS, "circle");
       dot.setAttribute("cx", x); dot.setAttribute("cy", y); dot.setAttribute("r", 3.5);
       dot.setAttribute("fill", "#1c1c1c");
       hoverG.appendChild(dot);
+      // 收盤價：橫線左端，跟 Y 軸價標籤同一格
+      const pv = document.createElementNS(NS, "text");
+      pv.setAttribute("x", PAD.l - 6); pv.setAttribute("y", y + 4);
+      pv.setAttribute("font-size", 11); pv.setAttribute("font-weight", 600);
+      pv.setAttribute("fill", "#1c1c1c"); pv.setAttribute("text-anchor", "end");
+      pv.textContent = fmtPrice(pt.p);
+      hoverG.appendChild(pv);
+      // 日期：直線下方，跟 X 軸日期標籤同一格（靠邊收斂免得被裁）
+      const dx = Math.min(Math.max(x, PAD.l + 32), W - PAD.r - 32);
+      const dv = document.createElementNS(NS, "text");
+      dv.setAttribute("x", dx); dv.setAttribute("y", H - PAD.b + 16);
+      dv.setAttribute("font-size", 11); dv.setAttribute("font-weight", 600);
+      dv.setAttribute("fill", "#1c1c1c"); dv.setAttribute("text-anchor", "middle");
+      dv.textContent = isoDate(pt.t);
+      hoverG.appendChild(dv);
       svg.appendChild(hoverG);
-      tip.textContent = "";
-      const d = document.createElement("span");
-      d.className = "tip-date";
-      d.textContent = isoDate(pt.t);
-      const c = document.createElement("span");
-      c.className = "tip-close";
-      c.textContent = "Close " + fmtPrice(pt.p);
-      tip.appendChild(d);
-      tip.appendChild(c);
-      tip.style.display = "block";
     });
     chartEl.addEventListener("mouseleave", hideHover);
 
