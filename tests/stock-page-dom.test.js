@@ -37,9 +37,20 @@ function makeEl(id, hidden) {
       (this.listeners[type] || []).forEach(function (fn) { fn(ev || { preventDefault: function () {}, target: self }); });
     },
     appendChild: function (c) { c.parentNode = this; this.children.push(c); return c; },
+    insertBefore: function (c, ref) {
+      c.parentNode = this;
+      const i = this.children.indexOf(ref);
+      if (i < 0) this.children.push(c); else this.children.splice(i, 0, c);
+      return c;
+    },
     removeChild: function (c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); c.parentNode = null; },
     // viewBox 座標 1:1，讓縮放／平移的座標換算有定值
-    getBoundingClientRect: function () { return { left: 0, top: 0, width: 720, height: 320 }; }
+    getBoundingClientRect: function () { return { left: 0, top: 0, width: 720, height: 320 }; },
+    // 15.11 準星讀數黃底用：假 getBBox，寬照字長 6px/字算
+    getBBox: function () {
+      const s = String(this.textContent);
+      return { x: 0, y: 0, width: s.length * 6, height: 13 };
+    }
   };
   Object.defineProperty(e, "textContent", {
     get: function () { return text; },
@@ -275,9 +286,11 @@ test("十字準星：直虛線＋橫虛線＋圓點；價在橫線左端（Y 軸
   const svg = svgOf(p);
   const g = svg.children.filter(function (c) { return c.id === "g"; })[0];
   assert.ok(g, "要有準星群組");
+  assert.strictEqual(g.getAttribute("pointer-events"), "none", "準星不擋事件");
   const kinds = g.children.map(function (c) { return c.id; });
-  assert.deepStrictEqual(kinds, ["line", "line", "circle", "text", "text"], "直線＋橫線＋圓點＋價＋日期");
-  const [vln, hln, dot, price, date] = g.children;
+  assert.deepStrictEqual(kinds, ["line", "line", "circle", "rect", "text", "rect", "text"],
+    "直線＋橫線＋圓點＋價底＋價＋日期底＋日期");
+  const [vln, hln, dot, priceBg, price, dateBg, date] = g.children;
   assert.strictEqual(vln.getAttribute("x1"), vln.getAttribute("x2"), "直線垂直");
   assert.strictEqual(hln.getAttribute("y1"), hln.getAttribute("y2"), "橫線水平");
   assert.strictEqual(vln.getAttribute("stroke-dasharray"), "3,3");
@@ -293,6 +306,11 @@ test("十字準星：直虛線＋橫虛線＋圓點；價在橫線左端（Y 軸
   assert.strictEqual(date.textContent, isoDate(best.t), "日期＝該日");
   assert.strictEqual(date.getAttribute("y"), String(H - PAD.b + 16));
   assert.strictEqual(date.getAttribute("text-anchor"), "middle");
+  // 黃底（15.11）：兩片、蓋住讀數文字、在文字底下（children 順序 rect 在 text 前）
+  assert.strictEqual(priceBg.getAttribute("fill"), "#ffd54a");
+  assert.strictEqual(dateBg.getAttribute("fill"), "#ffd54a");
+  assert.strictEqual(priceBg.getAttribute("width"), String(fmtPrice(best.p).length * 6 + 4), "價底寬＝價寬＋邊");
+  assert.strictEqual(dateBg.getAttribute("width"), String(isoDate(best.t).length * 6 + 4), "日期底寬＝日期寬＋邊");
   assert.strictEqual(p.els["chart"].children.length, 1, "左上角讀數已拿掉，#chart 只剩 svg");
 });
 

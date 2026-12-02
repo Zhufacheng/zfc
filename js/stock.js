@@ -1,5 +1,6 @@
 /* js/stock.js —— 個股詳情頁（SPEC 15.6 第一版＋15.7 歷史股價圖＋15.8 自由縮放
-   ＋15.9 準星與高低點＋15.10 十字準星讀數改到軸欄、極值點旁標價）
+   ＋15.9 準星與高低點＋15.10 十字準星讀數改到軸欄、極值點旁標價
+   ＋15.11 準星讀數加黃底蓋住舊軸標籤）
    靜態頁：讀 URL 的 ?code=，中文名查 /data/stock-list.json，
    歷史收盤讀 /data/<code>_<name>/price.csv（欄位：日期,收盤價）。
    圖表是手繪 SVG：零依賴、零 build（Pages build command 是空的，
@@ -248,6 +249,17 @@
     if (hoverG && hoverG.parentNode) { hoverG.parentNode.removeChild(hoverG); hoverG = null; }
   }
 
+  // 讀數的黃底（15.11）：量 getBBox 在讀數文字前插一個 rect，
+  // 蓋住同一格里被指的舊軸標籤；rect 要在 svg 掛上文件後才量得準
+  function labelBg(txt) {
+    const bb = txt.getBBox();
+    const r = document.createElementNS(NS, "rect");
+    r.setAttribute("x", bb.x - 2); r.setAttribute("y", bb.y - 1);
+    r.setAttribute("width", bb.width + 4); r.setAttribute("height", bb.height + 2);
+    r.setAttribute("fill", "#ffd54a");
+    txt.parentNode.insertBefore(r, txt);
+  }
+
   // 縮放／平移／準星接線（只綁一次；綁在 #chart 上，svg 重畫不影響）
   function bindChartEvents() {
     const svgNode = function () { return currentSvg; };
@@ -275,6 +287,7 @@
       const y = H - PAD.b - (pt.p - viewScale.pmin) / (viewScale.pmax - viewScale.pmin) * (H - PAD.t - PAD.b);
       if (hoverG && hoverG.parentNode) hoverG.parentNode.removeChild(hoverG);
       hoverG = document.createElementNS(NS, "g");
+      hoverG.setAttribute("pointer-events", "none"); // 準星只畫不擋：事件照穿到 #chart
       // 直虛線（該日位置）
       const vln = document.createElementNS(NS, "line");
       vln.setAttribute("x1", x); vln.setAttribute("y1", PAD.t);
@@ -308,6 +321,8 @@
       dv.textContent = isoDate(pt.t);
       hoverG.appendChild(dv);
       svg.appendChild(hoverG);
+      labelBg(pv); // 黃底要在 svg 掛上文件後才量得到 getBBox
+      labelBg(dv);
     });
     chartEl.addEventListener("mouseleave", hideHover);
 
