@@ -964,6 +964,6 @@ alter table public.watchlist enable row level security;
 
 **檔案**：`stock-analysis/index.html`（wl-head＋鈕）、`css/styles.css`（`.wl-head`）、`js/watchlist.js`（`editMode`＋`updateEditButton()`＋`renderWatchlist` 依模式顯隱控件＋鈕 click 接線）、`tests/watchlist-dom.test.js`（新增 Edit 開關測；Remove／拖曳測先切編輯模式；未登入／登出斷言鈕隱藏）。
 
-**測試**：全 **78 條過**。
+**測試**：全 **78 條過**。2026-12-04 他驗過：「可以了」＝編輯模式桌面端收案。
 
 
