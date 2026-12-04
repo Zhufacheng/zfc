@@ -922,4 +922,29 @@ alter table public.watchlist enable row level security;
 
 **測試**：全 **70 條過**。
 
+### 15.17 2026-12-04：關注清單拖曳排序
+
+使用者原話：「**我希望我的關注列表可以讓用戶自行調整順序，在右邊remove按鈕的右邊添加一個按住可以拖拉的button。**」
+
+- **表**：`public.watchlist` 加 `sort_order integer`（`sql/watchlist.sql` 冪等：`add column if not exists`＋回填）。回填**只動 null 行**、照目前顯示順序（added_at 新→舊）編號（全 null 表：最新 -1、愈舊愈負 → 顯示順序不變）；**已編號的行一律不碰** → 整檔重跑不會重置他已自訂的順序。
+- **RLS**：加第四條 policy `watchlist_update_own`（for update，`auth.uid() = user_id`＋with check）——15.1 的「沒有 update policy」一句被這題取代。前端只 PATCH `{code, sort_order}`，不加寫 `added_at`。
+- **UI**：清單每列右端加 `⣿` 把手（`button.small.drag-handle`，`aria-label="Drag to reorder"`），**在 Remove 右邊**（他點名的位置）；Remove 保留 `margin-left:auto`，整組按鈕靠列右端。
+- **互動**（pointer 事件，桌面＋手機通用）：
+  - 把手 `touch-action:none`（CSS）→ 手機按住拖的是列、不是捲頁。
+  - **4px 死區**：移動不足 4px 當誤觸，不改順序、不打 PATCH。
+  - 拖動中被拖列**就地換位**（照「中點在指針上方的列排前面」一次掃描判定，不另做佔位元）；列帶 `.dragging`（半透明）到放開。
+  - 放開＝新順序照 DOM 重編號 **0..n-1**、**一支 PATCH**（`PATCH /rest/v1/watchlist?user_id=eq.<uid>`，body `[{code, sort_order}, …]`）全送。
+  - **失敗回滾**：顯示錯誤＋重拉服务器順序重畫（不乐观更新）。
+- **新增排最上**（助手拍、要改就講）：POST 帶 `sort_order`＝目前最小值−1（空清單＝0）；數字會往負長，拖曳重編號一次就回到 0..n-1，自癒。
+- **GET** 改 `select=code,added_at,sort_order&order=sort_order.asc,added_at.desc`（`added_at` 降為同值 tie-breaker，顯示照舊不畫）。
+- **前端狀態**：`following` 由 `code → added_at` 改為 `code → {added_at, sort_order}`；開場拉清單抽成 `loadWatchlist()`（拖曳失敗回滾共用）。
+
+**使用者要做的**：dashboard SQL Editor 重跑 `sql/watchlist.sql`（冪等）。跑之前清單頁會顯示「Could not load your watchlist (HTTP 400/404)」——GET 的 select 含還沒存在的 `sort_order` 欄，與 15.4 的「表還沒建」同級。
+
+**檔案**：`sql/watchlist.sql`（欄＋update policy＋回填）、`js/watchlist.js`（`renderWatchlist` 加把手＋`onDragStart/onDragMove/onDragEnd`＋`nextSortOrder`＋`loadWatchlist`；POST/GET 改）、`css/styles.css`（`.drag-handle`、`li.dragging`）、`tests/watchlist-dom.test.js`（假 DOM 加 `insertBefore`／`getBoundingClientRect`（每列 48px 假版面）／`classList`／window 層 `fireWindow`；新增拖曳改順序、PATCH 失敗回滾、誤觸 3 測）。
+
+**未驗**：本機沒有圖形瀏覽器——桌面／手機的真實拖曳手感（死區大小、換位節奏、手機是否會捲頁）由他的瀏覽器定案。
+
+**測試**：全 **76 條過**。
+
 

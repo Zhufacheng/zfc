@@ -43,8 +43,42 @@ function makeElement(id, hidden) {
       const self = this;
       (this.listeners[type] || []).forEach(function (fn) { fn(ev || { preventDefault: function () {}, target: self }); });
     },
-    appendChild: function (c) { c.parentNode = this; this.children.push(c); return c; },
-    removeChild: function (c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); c.parentNode = null; }
+    appendChild: function (c) {
+      if (c.parentNode) c.parentNode.removeChild(c); // 真 DOM：從舊父節點挪走
+      c.parentNode = this;
+      this.children.push(c);
+      return c;
+    },
+    removeChild: function (c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); c.parentNode = null; },
+    insertBefore: function (c, ref) {
+      if (ref === null) return this.appendChild(c);
+      const i = this.children.indexOf(ref);
+      if (i < 0) return this.appendChild(c);
+      if (c.parentNode) c.parentNode.removeChild(c);
+      c.parentNode = this;
+      this.children.splice(i, 0, c);
+      return c;
+    },
+    // 假版面：每列 48px、照父節點內順序定位（拖曳中點判定要用；真版面由瀏覽器量）
+    getBoundingClientRect: function () {
+      let top = 0;
+      if (this.parentNode && this.parentNode.children) {
+        for (let k = 0; k < this.parentNode.children.length; k++) {
+          if (this.parentNode.children[k] === this) { top = k * 48; break; }
+        }
+      }
+      return { top: top, bottom: top + 48, height: 48, left: 0, right: 0, width: 0 };
+    },
+    classList: {
+      add: function (c) {
+        if (e.classList.contains(c)) return;
+        e.className = (e.className ? e.className + " " : "") + c;
+      },
+      remove: function (c) {
+        e.className = e.className.split(/\s+/).filter(function (x) { return x && x !== c; }).join(" ");
+      },
+      contains: function (c) { return e.className.split(/\s+/).indexOf(c) >= 0; }
+    }
   };
   // textContent 赋值清掉子節點＝真 DOM 的行為（渲染時靠它清空列表）
   Object.defineProperty(e, "textContent", {
@@ -57,10 +91,22 @@ function makeElement(id, hidden) {
 const DEFAULT_ROUTES = [
   { method: "GET", includes: "stock-list.json", status: 200, body: fs.readFileSync(path.join(REPO, "data/stock-list.json"), "utf-8") },
   { method: "GET", includes: "/auth/v1/user", status: 200, body: JSON.stringify({ id: "u1", email: "a@b.c" }) },
-  { method: "GET", includes: "/rest/v1/watchlist", status: 200, body: JSON.stringify([{ code: "2330", added_at: "2026-12-02T08:00:00Z" }]) },
+  { method: "GET", includes: "/rest/v1/watchlist", status: 200, body: JSON.stringify([{ code: "2330", added_at: "2026-12-02T08:00:00Z", sort_order: 0 }]) },
   { method: "POST", includes: "/rest/v1/watchlist", status: 201, body: "" },
+  { method: "PATCH", includes: "/rest/v1/watchlist", status: 200, body: "" },
   { method: "DELETE", includes: "/rest/v1/watchlist", status: 200, body: "" }
 ];
+
+// 兩筆的服务器清單（拖曳測試用）：2330 在上、2454 在下
+const TWO_ROW_ROUTES = DEFAULT_ROUTES.map(function (r) {
+  if (r.method === "GET" && r.includes === "/rest/v1/watchlist") {
+    return { method: "GET", includes: "/rest/v1/watchlist", status: 200, body: JSON.stringify([
+      { code: "2330", added_at: "2026-12-02T08:00:00Z", sort_order: 0 },
+      { code: "2454", added_at: "2026-12-02T07:00:00Z", sort_order: 1 }
+    ]) };
+  }
+  return r;
+});
 
 function makeFetch(routes, calls) {
   return function (url, opts) {
@@ -95,6 +141,12 @@ function loadPage(opts) {
     location: { hash: o.hash || "", search: o.search || "", replace: function (to) { nav.push(to); } },
     Event: function (type) { return { type: type }; },
     addEventListener: function (t, fn) { (eventListeners[t] = eventListeners[t] || []).push(fn); },
+    removeEventListener: function (t, fn) {
+      const arr = eventListeners[t];
+      if (!arr) return;
+      const i = arr.indexOf(fn);
+      if (i >= 0) arr.splice(i, 1);
+    },
     dispatchEvent: function (ev) { (eventListeners[ev.type] || []).slice().forEach(function (fn) { fn(ev); }); },
     localStorage: {
       getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
@@ -122,6 +174,8 @@ function loadPage(opts) {
 
   return {
     els: els, calls: calls, nav: nav, store: store, html: html,
+    // window 層事件（pointermove／pointerup…）：假 DOM 沒有真事件迴圈，測試直接打
+    fireWindow: function (type, ev) { (eventListeners[type] || []).slice().forEach(function (fn) { fn(ev); }); },
     flush: function () {
       return new Promise(function (resolve) {
         let n = 0;
@@ -233,15 +287,22 @@ test("已登入（session 有 user_id）：拉清單、清單列顯示代碼＋�
   const gets = p.calls.filter(function (c) { return c.method === "GET" && c.url.indexOf("/rest/v1/watchlist") >= 0; });
   assert.strictEqual(gets.length, 1);
   assert.strictEqual(gets[0].init.headers.Authorization, "Bearer A");
+  assert.match(gets[0].url, /select=code,added_at,sort_order/);
+  assert.match(gets[0].url, /order=sort_order\.asc,added_at\.desc/);
 
   const rows = watchlistRows(p);
   assert.strictEqual(rows.length, 1);
   assert.match(rowText(rows[0]), /2330 台積電/);
-  assert.strictEqual(rows[0].children.length, 2, "清單列只有名稱＋Remove（added 時間不顯示，2026-12-02 裁決）");
+  assert.strictEqual(rows[0].children.length, 3, "清單列＝名稱＋Remove＋拖曳把手（added 時間不顯示，2026-12-02 裁決；把手 15.17）");
   assert.strictEqual(rows[0].children[0].href, "/stock-analysis/stock/?code=2330", "清單名稱也要連結到個股詳情頁");
   const removeBtn = rowButton(rows[0], "Remove");
   assert.ok(removeBtn, "清單列要有 Remove 鈕");
-  assert.match(removeBtn.className, /row-end/, "Remove 要靠最右（margin-left:auto）");
+  assert.match(removeBtn.className, /row-end/, "Remove 帶 margin-left:auto（按鈕組靠右）");
+  const handle = rows[0].children[2];
+  assert.match(handle.className, /drag-handle/, "拖曳把手在 Remove 右邊（15.17）");
+  assert.strictEqual(handle.getAttribute("aria-label"), "Drag to reorder");
+  assert.ok(handle.listeners.pointerdown, "把手綁 pointerdown");
+  assert.strictEqual(rows[0].dataset.code, "2330", "列帶 data-code（拖曳定位用）");
 
   typeQuery(p, "2330");
   const r = resultRows(p)[0];
@@ -267,7 +328,8 @@ test("登入狀態按 Add：POST /rest/v1/watchlist 帶 user_id＋code，清單�
 
   const posts = p.calls.filter(function (c) { return c.method === "POST" && c.url.indexOf("/rest/v1/watchlist") >= 0; });
   assert.strictEqual(posts.length, 1);
-  assert.deepStrictEqual(JSON.parse(posts[0].init.body), [{ user_id: "u1", code: "5534" }]);
+  // 15.17：新增排最上 → sort_order＝目前最小值−1（2330 是 0 → -1）
+  assert.deepStrictEqual(JSON.parse(posts[0].init.body), [{ user_id: "u1", code: "5534", sort_order: -1 }]);
   assert.strictEqual(posts[0].init.headers.Authorization, "Bearer A");
 
   assert.ok(watchlistRows(p).some(function (li) { return rowText(li).indexOf("5534 長虹") >= 0; }), "清單要出現 5534");
@@ -358,4 +420,70 @@ test("whoami 回 403（session 被撤銷）：清掉本地身分、退回未登�
   assert.strictEqual(p.store["stock.session.v1"], undefined, "身分要清掉");
   assert.strictEqual(p.els["watchlist-guest"].hidden, false);
   assert.match(p.els["msg"].textContent, /Please sign in again/);
+});
+
+// ---- 15.17 拖曳排序 ----
+// 假版面 48px 每列：2330 列中點＝24、2454 列中點＝72
+
+test("拖曳把手改順序：列就地重排，放開後一支 PATCH 送 0..n-1 新編號", async function () {
+  const p = loadPage({ routes: TWO_ROW_ROUTES, storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
+  await p.flush();
+  const rows = watchlistRows(p);
+  assert.strictEqual(rows.length, 2);
+  assert.match(rowText(rows[0]), /2330 台積電/);
+  assert.match(rowText(rows[1]), /2454 聯發科/);
+
+  // 按 2454 列的把手（clientY 72）往上拖到 10（過 2330 中點 24）
+  const handle = rows[1].children[2];
+  handle.dispatch("pointerdown", { clientY: 72, pointerId: 1, preventDefault: function () {} });
+  assert.ok(rows[1].classList.contains("dragging"), "拖動中該列帶 dragging");
+  p.fireWindow("pointermove", { clientY: 10, pointerId: 1, preventDefault: function () {} });
+  const mid = watchlistRows(p);
+  assert.match(rowText(mid[0]), /2454 聯發科/, "拖過 2330 中點 → 2454 排到上面");
+  p.fireWindow("pointerup", { clientY: 10, pointerId: 1, preventDefault: function () {} });
+  assert.ok(watchlistRows(p).every(function (li) { return !li.classList.contains("dragging"); }), "放開後 dragging 清掉");
+  await p.flush();
+
+  const after = watchlistRows(p);
+  assert.match(rowText(after[0]), /2454 聯發科/);
+  assert.match(rowText(after[1]), /2330 台積電/);
+  const patches = p.calls.filter(function (c) { return c.method === "PATCH" && c.url.indexOf("/rest/v1/watchlist") >= 0; });
+  assert.strictEqual(patches.length, 1, "一次拖完只打一支 PATCH");
+  assert.match(patches[0].url, /user_id=eq\.u1/);
+  assert.deepStrictEqual(JSON.parse(patches[0].init.body), [
+    { code: "2454", sort_order: 0 },
+    { code: "2330", sort_order: 1 }
+  ]);
+});
+
+test("PATCH 失敗：顯示錯誤、重拉服务器順序回滾", async function () {
+  const routes = TWO_ROW_ROUTES.map(function (r) {
+    if (r.method === "PATCH") return { method: "PATCH", includes: "/rest/v1/watchlist", status: 400, body: "{}" };
+    return r;
+  });
+  const p = loadPage({ routes: routes, storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
+  await p.flush();
+  const handle = watchlistRows(p)[1].children[2];
+  handle.dispatch("pointerdown", { clientY: 72, pointerId: 1, preventDefault: function () {} });
+  p.fireWindow("pointermove", { clientY: 10, pointerId: 1, preventDefault: function () {} });
+  p.fireWindow("pointerup", { clientY: 10, pointerId: 1, preventDefault: function () {} });
+  await p.flush();
+  assert.match(p.els["msg"].textContent, /Could not save watchlist order \(HTTP 400\)/);
+  assert.match(p.els["msg"].className, /err/);
+  const after = watchlistRows(p);
+  assert.match(rowText(after[0]), /2330 台積電/, "失敗要回滾到服务器順序");
+  assert.match(rowText(after[1]), /2454 聯發科/);
+});
+
+test("輕點把手（移動 <4px）：不算拖曳，順序不變、不打 PATCH", async function () {
+  const p = loadPage({ routes: TWO_ROW_ROUTES, storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
+  await p.flush();
+  const handle = watchlistRows(p)[0].children[2];
+  handle.dispatch("pointerdown", { clientY: 12, pointerId: 1, preventDefault: function () {} });
+  p.fireWindow("pointermove", { clientY: 14, pointerId: 1, preventDefault: function () {} });
+  p.fireWindow("pointerup", { clientY: 14, pointerId: 1, preventDefault: function () {} });
+  await p.flush();
+  const rows = watchlistRows(p);
+  assert.match(rowText(rows[0]), /2330 台積電/, "順序不變");
+  assert.strictEqual(p.calls.filter(function (c) { return c.method === "PATCH"; }).length, 0, "誤觸不該打 PATCH");
 });

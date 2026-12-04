@@ -57,7 +57,7 @@
 
   // ---- 狀態 ----
   let stocks = [];     // [{code, name}]，來自 stock-list.json
-  let following = {};  // code -> added_at（服务器的列；剛加的暫用本機時間）
+  let following = {};  // code -> {added_at, sort_order}（服务器的列；剛加的暫用本機值，15.17）
   let session = null;  // 當前 session（含 user_id）
 
   // ---- 搜尋 ----
@@ -117,8 +117,13 @@
     guest.hidden = true;
     ul.hidden = false;
     const rows = Object.keys(following).map(function (code) {
-      return { code: code, added_at: following[code] };
-    }).sort(function (a, b) { return a.added_at < b.added_at ? 1 : -1; });
+      const f = following[code];
+      return { code: code, added_at: f.added_at, sort_order: f.sort_order };
+    }).sort(function (a, b) {
+      // 15.17：使用者自訂順序優先；同值（不該發生）退回 added_at 新→舊
+      if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+      return a.added_at < b.added_at ? 1 : -1;
+    });
     if (rows.length === 0) {
       ul.appendChild(el("li", "hint", "Your watchlist is empty. Find a stock above and press Add."));
       return;
@@ -126,7 +131,8 @@
     rows.forEach(function (r) {
       const s = stocks.filter(function (x) { return x.code === r.code; })[0];
       const li = el("li");
-      // 不顯示 added 時間（2026-12-02 使用者裁決）；added_at 欄仍在表裡，排序還在用
+      li.dataset.code = r.code;
+      // 不顯示 added 時間（2026-12-02 使用者裁決）；added_at 欄仍在表裡，同值排序用
       const nameLink = el("a", "stock-name", s ? r.code + " " + s.name : r.code);
       nameLink.href = stockUrl(r.code);
       li.appendChild(nameLink);
@@ -134,7 +140,84 @@
       btn.type = "button";
       btn.addEventListener("click", function () { removeStock(r.code); });
       li.appendChild(btn);
+      // 15.17：拖曳把手在 Remove 右邊；pointer 事件（桌面＋手機通用），CSS touch-action:none
+      const handle = el("button", "small drag-handle", "⣿");
+      handle.type = "button";
+      handle.setAttribute("aria-label", "Drag to reorder");
+      handle.addEventListener("pointerdown", function (e) { onDragStart(e, li); });
+      li.appendChild(handle);
       ul.appendChild(li);
+    });
+  }
+
+  // ---- 拖曳排序（SPEC 15.17）：按住把手 → 列就地換位 → 放開寫回 sort_order ----
+  // pointer 事件桌面＋手機通用；把手 CSS touch-action:none 讓手機拖的是列不是捲頁。
+  let dragState = null; // { li, code, startY, moved }
+
+  function onDragStart(e, li) {
+    if (dragState || !session) return;
+    e.preventDefault();
+    dragState = { li: li, code: li.dataset.code, startY: e.clientY, moved: false };
+    li.classList.add("dragging");
+    window.addEventListener("pointermove", onDragMove);
+    window.addEventListener("pointerup", onDragEnd);
+    window.addEventListener("pointercancel", onDragEnd);
+  }
+
+  function onDragMove(e) {
+    if (!dragState) return;
+    if (!dragState.moved) {
+      // 4px 死區：點一下不算拖，避免誤觸重排
+      if (Math.abs(e.clientY - dragState.startY) < 4) return;
+      dragState.moved = true;
+    }
+    e.preventDefault();
+    const ul = $("watchlist-rows");
+    const rows = ul.children.filter(function (c) { return c.dataset && c.dataset.code; });
+    // 應排到「中點在指針上方」的那些列之後（中點隨 DOM 順序單調，一次掃描）
+    let beforeCount = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i] === dragState.li) continue;
+      const r = rows[i].getBoundingClientRect();
+      if (e.clientY > r.top + r.height / 2) beforeCount++;
+      else break;
+    }
+    // 目前所在位置（同一座標：被拖列前面有幾列）
+    let curBefore = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i] === dragState.li) break;
+      curBefore++;
+    }
+    if (curBefore === beforeCount) return; // 位置沒變，不動 DOM
+    const others = rows.filter(function (c) { return c !== dragState.li; });
+    if (beforeCount >= others.length) ul.appendChild(dragState.li);
+    else ul.insertBefore(dragState.li, others[beforeCount]);
+  }
+
+  function onDragEnd() {
+    if (!dragState) return;
+    window.removeEventListener("pointermove", onDragMove);
+    window.removeEventListener("pointerup", onDragEnd);
+    window.removeEventListener("pointercancel", onDragEnd);
+    const st = dragState;
+    dragState = null;
+    st.li.classList.remove("dragging");
+    if (!st.moved) return;
+    // 新順序＝目前 DOM 順序 → 重編號 0..n-1，一支 PATCH 全送
+    const ul = $("watchlist-rows");
+    const order = ul.children.filter(function (c) { return c.dataset && c.dataset.code; })
+                             .map(function (c) { return c.dataset.code; });
+    if (order.length !== Object.keys(following).length) return;
+    const body = order.map(function (c, i) { return { code: c, sort_order: i }; });
+    const path = "/watchlist?user_id=eq." + encodeURIComponent(session.user_id);
+    rest(path, "PATCH", session.access_token, body).then(function (r) {
+      if (r.ok) {
+        order.forEach(function (c, i) { following[c].sort_order = i; });
+      } else {
+        msg("Could not save watchlist order (HTTP " + r.status + ").", "err");
+        // 失敗回滾：重拉服务器順序重畫
+        loadWatchlist();
+      }
     });
   }
 
@@ -144,20 +227,32 @@
   }
 
   // ---- 動作 ----
+  // 新增股票排最上（15.17）：目前最小 sort_order − 1；空清單＝0。拖曳重編號後回到 0..n-1
+  function nextSortOrder() {
+    let min = null;
+    Object.keys(following).forEach(function (c) {
+      const so = following[c].sort_order;
+      if (typeof so !== "number") return;
+      if (min === null || so < min) min = so;
+    });
+    return min === null ? 0 : min - 1;
+  }
+
   function addStock(code) {
     if (!session) {
       // 未登入 → 帳號頁（?next= 與右上角按鈕同一套），登入成功會跳回工具頁
       location.href = "/account/?tab=signin&next=" + encodeURIComponent(NEXT);
       return;
     }
-    rest("/watchlist", "POST", session.access_token, [{ user_id: session.user_id, code: code }])
+    const so = nextSortOrder();
+    rest("/watchlist", "POST", session.access_token, [{ user_id: session.user_id, code: code, sort_order: so }])
       .then(function (r) {
         if (r.ok) {
-          following[code] = new Date().toISOString();
+          following[code] = { added_at: new Date().toISOString(), sort_order: so };
           renderAll();
         } else if (r.status === 409) {
           // 主鍵衝突＝已在清單 → 當成功，只換顯示
-          if (following[code] === undefined) following[code] = new Date().toISOString();
+          if (following[code] === undefined) following[code] = { added_at: new Date().toISOString(), sort_order: so };
           renderAll();
         } else {
           msg("Could not add " + code + " (HTTP " + r.status + ").", "err");
@@ -188,23 +283,30 @@
       }).catch(function () { stocks = []; });
   }
 
+  // 拉清單（開場與拖曳失敗回滾共用）；15.17：多取 sort_order，照它排序
+  function loadWatchlist() {
+    rest("/watchlist?select=code,added_at,sort_order&order=sort_order.asc,added_at.desc", "GET", session.access_token)
+      .then(function (r) {
+        following = {};
+        if (!r.ok) {
+          // 例如表還沒建（PGRST205 → 404）、或 sort_order 欄還沒加（PGRST204 → 400）：照實顯示，不假裝是空清單
+          msg("Could not load your watchlist (HTTP " + r.status + ").", "err");
+          renderAll();
+          return;
+        }
+        (r.data || []).forEach(function (row) {
+          following[row.code] = { added_at: row.added_at, sort_order: row.sort_order };
+        });
+        renderAll();
+      });
+  }
+
   function ready(s) {
     session = s;
     const go = function (uid) {
       session.user_id = uid;
       saveSession(session);
-      rest("/watchlist?select=code,added_at&order=added_at.desc", "GET", s.access_token)
-        .then(function (r) {
-          following = {};
-          if (!r.ok) {
-            // 例如表還沒建（PGRST205 → 404）：照實顯示，不假裝是空清單
-            msg("Could not load your watchlist (HTTP " + r.status + ").", "err");
-            renderAll();
-            return;
-          }
-          (r.data || []).forEach(function (row) { following[row.code] = row.added_at; });
-          renderAll();
-        });
+      loadWatchlist();
     };
     if (s.user_id) { go(s.user_id); return; }
     // 舊 session（改版前存下來的）沒有 user_id → whoami 補一筆再存回（SPEC 15.2）

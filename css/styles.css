@@ -98,8 +98,22 @@ button,
 .stock-results a.stock-name { color: inherit; text-decoration: none; }
 .stock-results .following-tag { color: var(--ok); font-size: .9rem; }
 button.small { padding: .2rem .7rem; font-size: .85rem; }
-/* 清單列的 Remove 靠最右（2026-12-02 使用者裁決）：flex 列尾 */
+/* 清單列的 Remove 靠最右（2026-12-02 使用者裁決）：flex 列尾；拖曳把手排在它右邊（15.17） */
 .stock-results .row-end { margin-left: auto; }
+/* 15.17 拖曳把手：touch-action:none → 手機按住拖的是列、不是捲頁 */
+.stock-results .drag-handle {
+  margin-left: .25rem;
+  padding: .2rem .5rem;
+  font-size: .8rem;
+  line-height: 1;
+  color: var(--muted);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.stock-results .drag-handle:active { cursor: grabbing; }
+.stock-results li.dragging { opacity: .55; }
 
 /* 個股詳情頁的歷史股價圖（SPEC 15.7～15.13）：viewBox 等比縮放；
    touch-action:none → 手機在圖上單指是平移圖表、不是捲頁 */
