@@ -1042,4 +1042,16 @@ alter table public.watchlist enable row level security;
 
 **測試**：全 **80 條過**。
 
+### 15.25 2026-12-04：清單拿掉每列日期，今日日期顯示在 Find a stock 上面
+
+使用者原話：「**my watchlist 不要顯示日期了，把今日的日期顯示在Find a stock 上面**」。
+
+- 檢視模式每列**不再顯示日期**（`.wl-date` 移除）；每列＝名稱、價(漲跌額)、漲跌幅。
+- 工具頁 `Find a stock` 標題**上面**加一行**今日日期**（`#page-date`，**本機時間** `YYYY-MM-DD`，開頁寫一次；15.25 定案是「今日」不是「資料日期」，週末／假日顯示的仍是当天日曆日）。
+- `data/latest.json` 的 `date` 欄保留（資料源不變），只是不再逐列顯示。
+
+**檔案**：`stock-analysis/index.html`（`#page-date`）、`js/watchlist.js`（刪 `wl-date` span、開頁寫 `page-date`）、`css/styles.css`（刪 `.wl-date`、加 `.page-date`）、`tests/watchlist-dom.test.js`（列改 3 子元素、`page-date` 專測）。
+
+**測試**：全 **81 條過**。
+
 

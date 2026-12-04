@@ -160,7 +160,7 @@
         li.classList.add("row-link");
         li.addEventListener("click", function () { location.href = stockUrl(r.code); });
       }
-      // 15.20：檢視模式（非編輯）顯示最新收盤＋日期（15.21 起靠最右）；
+      // 15.20：檢視模式（非編輯）顯示最新收盤（15.21 起靠最右；15.25 起每列不顯示日期）；
       // 库里沒有這檔（latest.json 沒這筆）就只显示名稱。
       // 15.21 漲跌色（對前一交易日收盤）：漲＝紅、跌＝綠、**平盤＝黑（預設色）**
       // 15.24：價後面（漲跌額）＋漲跌幅%；沒有 prev 就只有價、不帶色
@@ -171,12 +171,11 @@
           const dir = hasPrev ?
             (l.close > l.prev ? " wl-up" : l.close < l.prev ? " wl-down" : "") : "";
           const chg = hasPrev ? l.close - l.prev : 0;
-          // 順序：價（內嵌漲跌額）→ 漲跌幅 → 日期
+          // 順序：價（內嵌漲跌額）→ 漲跌幅（15.25 起每列不再顯示日期）
           const lastEl = el("span", "wl-last" + dir, fmtPrice(l.close));
           if (hasPrev) lastEl.appendChild(el("span", "wl-chg", "(" + fmtSigned(chg) + ")"));
           li.appendChild(lastEl);
           if (hasPrev) li.appendChild(el("span", "wl-pct" + dir, fmtSigned(chg / l.prev * 100, "%")));
-          li.appendChild(el("span", "wl-date" + dir, l.date));
         }
       }
       // 15.18：默認只有名稱連結；Remove＋拖曳把手只在編輯模式顯示
@@ -401,6 +400,14 @@
       ready(s);
     }
   }
+
+  // 15.25：今日日期（本機時間 YYYY-MM-DD）顯示在 Find a stock 上面
+  (function () {
+    const d = new Date();
+    $("page-date").textContent = d.getFullYear() + "-"
+      + String(d.getMonth() + 1).padStart(2, "0") + "-"
+      + String(d.getDate()).padStart(2, "0");
+  })();
 
   $("stock-q").addEventListener("input", renderResults);
   // 15.18：Edit／Cancel edit 開關——切編輯模式重畫清單（Remove＋把手顯隱）

@@ -313,7 +313,7 @@ test("已登入（session 有 user_id）：拉清單，默認（非編輯）清�
   assert.match(rowText(rows[0]), /2330 台積電/);
   // 15.18：默認沒有 Remove／把手；15.20：名稱右邊多最新收盤＋日期
   assert.ok(!rowButton(rows[0], "Remove"), "默認沒有 Remove");
-  assert.strictEqual(rows[0].children.length, 4, "默認清單列＝名稱＋最新價(漲跌)＋漲跌幅＋日期");
+  assert.strictEqual(rows[0].children.length, 3, "默認清單列＝名稱＋最新價(漲跌)＋漲跌幅（15.25 起無日期）");
   assert.strictEqual(rows[0].children[0].href, undefined, "名稱是純文字、沒有 href（15.24 整行點擊跳轉）");
   assert.match(rows[0].className, /row-link/, "檢視模式列可整行點擊");
   const last = latestOf("2330");
@@ -330,9 +330,6 @@ test("已登入（session 有 user_id）：拉清單，默認（非編輯）清�
   assert.strictEqual(rows[0].children[1].children[0].textContent, "(" + sign + Math.abs(chg).toFixed(2) + ")");
   assert.strictEqual(rows[0].children[2].className, "wl-pct" + dir, "漲跌幅跟價同色");
   assert.strictEqual(rows[0].children[2].textContent, sign + Math.abs(pct).toFixed(2) + "%");
-  assert.match(rows[0].children[3].className, /wl-date/);
-  assert.strictEqual(rows[0].children[3].textContent, last.date, "日期＝price.csv 末列日期");
-  assert.strictEqual(rows[0].children[3].className, "wl-date" + dir, "日期跟價同色");
   assert.strictEqual(rows[0].dataset.code, "2330", "列帶 data-code（拖曳定位用）");
   // 15.24：整行點一下跳個股頁
   rows[0].dispatch("click");
@@ -391,7 +388,7 @@ test("Edit 開關（15.18）：Edit 顯示 Remove＋把手、字變 Cancel edit�
   await p.flush();
   const btn = p.els["watchlist-edit"];
   assert.strictEqual(btn.textContent, "Edit");
-  assert.strictEqual(watchlistRows(p)[0].children.length, 4, "默認：名稱＋最新價(漲跌)＋漲跌幅＋日期（15.20／15.24），沒有控件");
+  assert.strictEqual(watchlistRows(p)[0].children.length, 3, "默認：名稱＋最新價(漲跌)＋漲跌幅（15.20／15.24／15.25），沒有控件");
 
   btn.dispatch("click");
   assert.strictEqual(btn.textContent, "Cancel edit", "進入編輯模式");
@@ -435,8 +432,16 @@ test("15.21 平盤＝黑：收盤＝前一日 → span 沒有 wl-up／wl-down（
   assert.strictEqual(row.children[1].children[0].textContent, "(0.00)", "平盤漲跌額 0.00");
   assert.strictEqual(row.children[2].className, "wl-pct", "漲跌幅同樣沒有漲跌 class");
   assert.strictEqual(row.children[2].textContent, "0.00%");
-  assert.strictEqual(row.children[3].className, "wl-date", "日期同樣沒有漲跌 class");
-  assert.strictEqual(row.children[3].textContent, "2026-12-04");
+});
+
+test("15.25：Find a stock 上面顯示今日日期（本機時間 YYYY-MM-DD）", async function () {
+  const p = loadPage({});
+  await p.flush();
+  const d = new Date();
+  const today = d.getFullYear() + "-"
+    + String(d.getMonth() + 1).padStart(2, "0") + "-"
+    + String(d.getDate()).padStart(2, "0");
+  assert.strictEqual(p.els["page-date"].textContent, today, "今日日期");
 });
 
 test("清單列按 Remove：DELETE 帶 user_id＋code，該列消失，搜尋結果回到 Add", async function () {
