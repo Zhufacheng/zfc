@@ -145,6 +145,11 @@ function loadPage(opts) {
 function svgOf(p) {
   return p.els["chart"].children.filter(function (c) { return c.getAttribute("viewBox") !== null; })[0] || null;
 }
+// 準星群組（沒有就是 null）
+function hoverOf(p) {
+  const svg = svgOf(p);
+  return svg ? svg.children.filter(function (c) { return c.id === "g"; })[0] || null : null;
+}
 function countPoints(p) {
   const svg = svgOf(p);
   const poly = svg && svg.children.filter(function (c) { return c.getAttribute("points") !== null; })[0];
@@ -417,10 +422,40 @@ test("十字準星：直虛線＋橫虛線＋圓點；價在橫線左端（Y 軸
 test("十字準星：滑鼠離開 → 十字線與兩端讀數全拿掉", async function () {
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
+  assert.strictEqual(svgOf(p).children.filter(function (c) { return c.id === "g"; }).length, 1, "開場準星在（15.19）");
   p.els["chart"].dispatch("mousemove", { clientX: 360, clientY: 160 });
-  assert.strictEqual(svgOf(p).children.filter(function (c) { return c.id === "g"; }).length, 1);
+  assert.strictEqual(svgOf(p).children.filter(function (c) { return c.id === "g"; }).length, 1, "跟手重畫，仍只有一組");
   p.els["chart"].dispatch("mouseleave", {});
   assert.strictEqual(svgOf(p).children.filter(function (c) { return c.id === "g"; }).length, 0);
+});
+
+test("十字準星：開頁默認指著最新收盤（15.19）；縮放／平移重畫後不畫", async function () {
+  const p = loadPage({ search: "?code=2330" });
+  await p.flush();
+  const { pts } = firstLastT("2330");
+  const last = pts[pts.length - 1];
+  const g = hoverOf(p);
+  assert.ok(g, "開頁就有準星（不用動滑鼠）");
+  const kinds = g.children.map(function (c) { return c.id; });
+  assert.deepStrictEqual(kinds, ["line", "line", "circle", "rect", "text", "rect", "text"], "結構照舊");
+  const price = g.children[4], date = g.children[6];
+  assert.strictEqual(price.textContent, fmtPrice(last.p), "價＝資料末列（最新）收盤");
+  assert.strictEqual(date.textContent, isoDate(last.t), "日期＝資料末列日期");
+  // 跟手照舊：指到畫面中間改指那一天
+  const { a: a0, b: b0 } = initView("2330");
+  const W = 720, PAD = { l: 52, r: 12 };
+  const clientX = 360;
+  const t = a0 + (clientX - PAD.l) / (W - PAD.l - PAD.r) * (b0 - a0);
+  let best = pts[0];
+  for (let i = 1; i < pts.length; i++) if (Math.abs(pts[i].t - t) < Math.abs(best.t - t)) best = pts[i];
+  p.els["chart"].dispatch("mousemove", { clientX: clientX, clientY: 160 });
+  const g2 = hoverOf(p);
+  assert.strictEqual(g2.children[4].textContent, fmtPrice(best.p), "跟手照舊");
+  assert.strictEqual(g2.children[6].textContent, isoDate(best.t));
+  // 縮放重畫後不畫（不是常駐準星）
+  wheel(p, 360, -100);
+  await p.flush();
+  assert.strictEqual(hoverOf(p), null, "縮放後準星消失，等滑鼠再動");
 });
 
 test("高低點：預設視窗（最新 3 個月）時綠點紅點各一，文字＝該窗最高／最低", async function () {

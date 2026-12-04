@@ -966,4 +966,16 @@ alter table public.watchlist enable row level security;
 
 **測試**：全 **78 條過**。2026-12-04 他驗過：「可以了」＝編輯模式桌面端收案。
 
+### 15.19 2026-12-04：開頁準星默認指最新收盤
+
+使用者原話：「**在個股點進去后的圖表，我希望默認就指著目前最新的收盤價**」；助手先做成常駐準星，被他否決：「**我不是要常駐準星，我是要一開始指著最新的價格而已，還是要隨著user移動而變化**」。
+
+- 開頁第一次 render 後，準星畫一次在**資料最新點**（price.csv 末列；默認視窗 `view.b`＝全史最右＝末列）。
+- **非常駐**：之後照 15.10 舊行為——`mousemove` 跟手、`mouseleave` 收起、縮放／平移／Reset 重畫後不畫（等滑鼠再動才出現）。
+- 實作：準星畫法從 `mousemove` handler 裡抽成 `drawHover(pt)` 共用（十字虛線＋圓點＋黃底價／日期讀數照 15.10／15.11）；`hideHover()` 照舊；`loadPrice` 首次 `renderChart()` 後加 `drawHover(nearest(view.b))` 一支。
+
+**檔案**：`js/stock.js`（`drawHover` 抽出＋開場一次）、`tests/stock-page-dom.test.js`（新增「開場默認指最新收盤＋跟手照舊＋縮放後不畫」；滑鼠離開測加開場有準星斷言；加 `hoverOf` helper）。
+
+**測試**：全 **79 條過**。
+
 

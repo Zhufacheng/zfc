@@ -3,7 +3,8 @@
    ＋15.11 準星讀數加黃底蓋住舊軸標籤＋15.12 開頁預設最新 3 個月
    ＋15.13 圖上方 High 綠字／Low 紅字＋15.14 圖下方股利清單（最新在上）
    ＋15.15 股利默認只露 7 筆、Show all 展開全部
-   ＋15.16 同一顆鈕變開關：展開後 Show less，再點收回 7 筆）
+   ＋15.16 同一顆鈕變開關：展開後 Show less，再點收回 7 筆
+   ＋15.19 開頁準星默認指著最新收盤點（之後照舊：跟手、離開收起）
    靜態頁：讀 URL 的 ?code=，中文名查 /data/stock-list.json，
    歷史收盤讀 /data/<code>_<name>/price.csv（欄位：日期,收盤價）。
    圖表是手繪 SVG：零依賴、零 build（Pages build command 是空的，
@@ -82,6 +83,9 @@
         view = { a: Math.max(full.a, full.b - INIT_SPAN), b: full.b };
         bindChartEvents();
         renderChart();
+        // 15.19：準星一開始就指著最新收盤點（view.b＝全史最右＝資料末列）；
+        // 之後照舊：滑鼠跟手、離開收起，縮放／平移重畫後不畫
+        drawHover(nearest(view.b));
       })
       .catch(function () { chartNote.textContent = "No price data."; });
   }
@@ -182,7 +186,6 @@
 
   // 重畫：X＝view 時間範圍、Y＝可見點位的 min/max（照實縮放）
   function renderChart() {
-    hideHover();
     if (currentSvg) { chartEl.removeChild(currentSvg); currentSvg = null; }
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", "0 0 " + W + " " + H);
@@ -325,6 +328,52 @@
     if (hoverG && hoverG.parentNode) { hoverG.parentNode.removeChild(hoverG); hoverG = null; }
   }
 
+  // 準星畫法（15.10／15.11）：拿舊的、建新 g（直虛線＋橫虛線＋圓點＋黃底價／日期讀數）。
+  // 15.19 抽出來共用：滑鼠跟手照舊，開頁默認先指一次最新收盤點。
+  function drawHover(pt) {
+    if (!currentSvg || !viewScale) return;
+    if (hoverG && hoverG.parentNode) hoverG.parentNode.removeChild(hoverG);
+    const x = PAD.l + (pt.t - viewScale.x0) / ((viewScale.x1 - viewScale.x0) || 1) * (W - PAD.l - PAD.r);
+    const y = H - PAD.b - (pt.p - viewScale.pmin) / (viewScale.pmax - viewScale.pmin) * (H - PAD.t - PAD.b);
+    hoverG = document.createElementNS(NS, "g");
+    hoverG.setAttribute("pointer-events", "none"); // 準星只畫不擋：事件照穿到 #chart
+    // 直虛線（該日位置）
+    const vln = document.createElementNS(NS, "line");
+    vln.setAttribute("x1", x); vln.setAttribute("y1", PAD.t);
+    vln.setAttribute("x2", x); vln.setAttribute("y2", H - PAD.b);
+    vln.setAttribute("stroke", "#999"); vln.setAttribute("stroke-dasharray", "3,3");
+    hoverG.appendChild(vln);
+    // 橫虛線（該日收盤價位置）
+    const hln = document.createElementNS(NS, "line");
+    hln.setAttribute("x1", PAD.l); hln.setAttribute("y1", y);
+    hln.setAttribute("x2", W - PAD.r); hln.setAttribute("y2", y);
+    hln.setAttribute("stroke", "#999"); hln.setAttribute("stroke-dasharray", "3,3");
+    hoverG.appendChild(hln);
+    // 交點圓點
+    const dot = document.createElementNS(NS, "circle");
+    dot.setAttribute("cx", x); dot.setAttribute("cy", y); dot.setAttribute("r", 3.5);
+    dot.setAttribute("fill", "#1c1c1c");
+    hoverG.appendChild(dot);
+    // 收盤價：橫線左端，跟 Y 軸價標籤同一格
+    const pv = document.createElementNS(NS, "text");
+    pv.setAttribute("x", PAD.l - 6); pv.setAttribute("y", y + 4);
+    pv.setAttribute("font-size", 11); pv.setAttribute("font-weight", 600);
+    pv.setAttribute("fill", "#1c1c1c"); pv.setAttribute("text-anchor", "end");
+    pv.textContent = fmtPrice(pt.p);
+    hoverG.appendChild(pv);
+    // 日期：直線下方，跟 X 軸日期標籤同一格（靠邊收斂免得被裁）
+    const dx = Math.min(Math.max(x, PAD.l + 32), W - PAD.r - 32);
+    const dv = document.createElementNS(NS, "text");
+    dv.setAttribute("x", dx); dv.setAttribute("y", H - PAD.b + 16);
+    dv.setAttribute("font-size", 11); dv.setAttribute("font-weight", 600);
+    dv.setAttribute("fill", "#1c1c1c"); dv.setAttribute("text-anchor", "middle");
+    dv.textContent = isoDate(pt.t);
+    hoverG.appendChild(dv);
+    currentSvg.appendChild(hoverG);
+    labelBg(pv); // 黃底要在 svg 掛上文件後才量得到 getBBox
+    labelBg(dv);
+  }
+
   // 讀數的黃底（15.11）：量 getBBox 在讀數文字前插一個 rect，
   // 蓋住同一格里被指的舊軸標籤；rect 要在 svg 掛上文件後才量得準
   function labelBg(txt) {
@@ -359,46 +408,7 @@
       if (px < PAD.l || px > W - PAD.r) { hideHover(); return; }
       const t = view.a + (px - PAD.l) / (W - PAD.l - PAD.r) * (view.b - view.a);
       const pt = nearest(Math.min(full.b, Math.max(full.a, t)));
-      const x = PAD.l + (pt.t - viewScale.x0) / ((viewScale.x1 - viewScale.x0) || 1) * (W - PAD.l - PAD.r);
-      const y = H - PAD.b - (pt.p - viewScale.pmin) / (viewScale.pmax - viewScale.pmin) * (H - PAD.t - PAD.b);
-      if (hoverG && hoverG.parentNode) hoverG.parentNode.removeChild(hoverG);
-      hoverG = document.createElementNS(NS, "g");
-      hoverG.setAttribute("pointer-events", "none"); // 準星只畫不擋：事件照穿到 #chart
-      // 直虛線（該日位置）
-      const vln = document.createElementNS(NS, "line");
-      vln.setAttribute("x1", x); vln.setAttribute("y1", PAD.t);
-      vln.setAttribute("x2", x); vln.setAttribute("y2", H - PAD.b);
-      vln.setAttribute("stroke", "#999"); vln.setAttribute("stroke-dasharray", "3,3");
-      hoverG.appendChild(vln);
-      // 橫虛線（該日收盤價位置）
-      const hln = document.createElementNS(NS, "line");
-      hln.setAttribute("x1", PAD.l); hln.setAttribute("y1", y);
-      hln.setAttribute("x2", W - PAD.r); hln.setAttribute("y2", y);
-      hln.setAttribute("stroke", "#999"); hln.setAttribute("stroke-dasharray", "3,3");
-      hoverG.appendChild(hln);
-      // 交點圓點
-      const dot = document.createElementNS(NS, "circle");
-      dot.setAttribute("cx", x); dot.setAttribute("cy", y); dot.setAttribute("r", 3.5);
-      dot.setAttribute("fill", "#1c1c1c");
-      hoverG.appendChild(dot);
-      // 收盤價：橫線左端，跟 Y 軸價標籤同一格
-      const pv = document.createElementNS(NS, "text");
-      pv.setAttribute("x", PAD.l - 6); pv.setAttribute("y", y + 4);
-      pv.setAttribute("font-size", 11); pv.setAttribute("font-weight", 600);
-      pv.setAttribute("fill", "#1c1c1c"); pv.setAttribute("text-anchor", "end");
-      pv.textContent = fmtPrice(pt.p);
-      hoverG.appendChild(pv);
-      // 日期：直線下方，跟 X 軸日期標籤同一格（靠邊收斂免得被裁）
-      const dx = Math.min(Math.max(x, PAD.l + 32), W - PAD.r - 32);
-      const dv = document.createElementNS(NS, "text");
-      dv.setAttribute("x", dx); dv.setAttribute("y", H - PAD.b + 16);
-      dv.setAttribute("font-size", 11); dv.setAttribute("font-weight", 600);
-      dv.setAttribute("fill", "#1c1c1c"); dv.setAttribute("text-anchor", "middle");
-      dv.textContent = isoDate(pt.t);
-      hoverG.appendChild(dv);
-      svg.appendChild(hoverG);
-      labelBg(pv); // 黃底要在 svg 掛上文件後才量得到 getBBox
-      labelBg(dv);
+      drawHover(pt);
     });
     chartEl.addEventListener("mouseleave", hideHover);
 
