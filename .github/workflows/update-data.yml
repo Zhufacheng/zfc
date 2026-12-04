@@ -1,0 +1,36 @@
+name: Update stock data
+
+on:
+  schedule:
+    # 07:05 UTC = 台北 15:05，週一～週五（台股 14:35 收盤後 30 分鐘）
+    - cron: "5 7 * * 1-5"
+  # 手動觸發：Actions 頁 → Update stock data → Run workflow
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 抓最新股價與股利
+        run: python3 scripts/update-data.py
+
+      - name: 有變動才 commit
+        run: |
+          git config user.name "${GITHUB_ACTOR}[bot]"
+          git config user.email "${GITHUB_ACTOR}@users.noreply.github.com"
+          if git diff --quiet -- data/; then
+            echo "無新數據，不 commit。"
+          else
+            git add data/
+            git commit -m "自動更新收盤與股利（台北 $(TZ=Asia/Taipei date +%F)）"
+            git push
+          fi
