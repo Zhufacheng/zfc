@@ -39,7 +39,8 @@ create policy "watchlist_update_own" on public.watchlist
   for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- 15.17 回填：只動 sort_order 為 null 的行，照目前顯示順序（added_at 新→舊）編號。
--- 全 null 表（第一次跑）：最新那筆 -1、愈舊愈負 → 顯示順序不變。
+-- 顯示是 sort_order asc（越小越上）→ 全 null 表（第一次跑）：最新 0、愈舊愈大，顯示順序不變。
+-- 已有編號時：null 行排在既有編號之後（max+1 起，added_at 新→舊）。
 -- 已編號的行一律不碰：整檔重跑不會重置使用者已經自訂過的順序。
 with pending as (
   select w.user_id, w.code,
@@ -48,11 +49,11 @@ with pending as (
   where w.sort_order is null
 ),
 base as (
-  select p.user_id, p.code,
-         (select min(w2.sort_order) from public.watchlist w2 where w2.user_id = p.user_id) as min_n
+  select p.user_id, p.code, p.k,
+         (select max(w2.sort_order) from public.watchlist w2 where w2.user_id = p.user_id) as max_n
   from pending p
 )
 update public.watchlist w
-set sort_order = (coalesce(b.min_n, 0) - b.k)::integer
+set sort_order = (coalesce(b.max_n, -1) + b.k)::integer
 from base b
 where w.user_id = b.user_id and w.code = b.code;

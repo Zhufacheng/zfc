@@ -926,7 +926,7 @@ alter table public.watchlist enable row level security;
 
 使用者原話：「**我希望我的關注列表可以讓用戶自行調整順序，在右邊remove按鈕的右邊添加一個按住可以拖拉的button。**」
 
-- **表**：`public.watchlist` 加 `sort_order integer`（`sql/watchlist.sql` 冪等：`add column if not exists`＋回填）。回填**只動 null 行**、照目前顯示順序（added_at 新→舊）編號（全 null 表：最新 -1、愈舊愈負 → 顯示順序不變）；**已編號的行一律不碰** → 整檔重跑不會重置他已自訂的順序。
+- **表**：`public.watchlist` 加 `sort_order integer`（`sql/watchlist.sql` 冪等：`add column if not exists`＋回填）。回填**只動 null 行**、照目前顯示順序（added_at 新→舊）編號：顯示是 asc（越小越上）→ 全 null 表（第一次跑）最新 0、愈舊愈大，顯示順序不變；已有編號時 null 行排在既有編號之後（`max+1` 起）。**已編號的行一律不碰** → 整檔重跑不會重置他已自訂的順序。（PGlite 真 Postgres 引擎實測：回填、冪等、自訂順序保留、4 policy、RLS 兩向全過，2026-12-04。）
 - **RLS**：加第四條 policy `watchlist_update_own`（for update，`auth.uid() = user_id`＋with check）——15.1 的「沒有 update policy」一句被這題取代。前端只 PATCH `{code, sort_order}`，不加寫 `added_at`。
 - **UI**：清單每列右端加 `⣿` 把手（`button.small.drag-handle`，`aria-label="Drag to reorder"`），**在 Remove 右邊**（他點名的位置）；Remove 保留 `margin-left:auto`，整組按鈕靠列右端。
 - **互動**（pointer 事件，桌面＋手機通用）：
