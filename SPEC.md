@@ -1065,4 +1065,15 @@ alter table public.watchlist enable row level security;
 
 **測試**：全 **81 條過**。
 
+### 15.27 2026-12-04：日期與卡的間距收小；email 與 Sign out 垂直居中
+
+使用者原話：「**1. 日期顯示和下方的Find a stock中間的間隔太大了請減少中間的間距。 2. 整個頁面的右上角用戶的郵箱和右邊的Sign out沒有對齊，請讓用戶名的位置垂直位置在sign out 按鈕的中間位置，稍微往下一點**」。
+
+- 日期到卡的間距：原本中間夾著空的 `#msg`（min-height 1.5em＋margin-top 1rem）→ `#page-date` 下邊距改 0、`#page-date + .msg` margin-top .25rem（`#page-date` 只有工具頁有，不會影響首頁／帳號頁）。
+- `#auth-user`（email＋Sign out 那排）：`.row` 預設 `align-items: stretch` 讓 email 文字貼著列頂、比按鈕中間高 → 加 `align-items: center`，email 視覺中心＝按鈕中心；首頁與工具頁是同一組元件，一起生效（他點的是工具頁，首頁同步修是合理推論，他要首頁不同可再拆）。
+
+**檔案**：`css/styles.css`（兩條，純 CSS）。
+
+**測試**：全 **81 條過**（CSS 對 node --test 透明，渲染以他瀏覽器驗收為準）。
+
 

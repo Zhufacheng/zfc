@@ -29,6 +29,9 @@ h1 a { color: inherit; text-decoration: none; }  /* stock-analysis 那頁的標�
   margin-bottom: 1rem;
 }
 .topbar h1 { margin-bottom: 0; }
+/* 15.27：email 與 Sign out 垂直居中——.row 預設 align-items:stretch 讓 email 文字貼著列頂，
+   看起來比按鈕中間高；center 之後 email 視覺中心＝按鈕中心（首頁／工具頁同一組元件一起生效） */
+#auth-user { align-items: center; }
 
 .card {
   background: #fff;
@@ -90,8 +93,10 @@ button,
 .stock-results .wl-chg { font-size: .75rem; }
 .stock-results .wl-pct { font-size: .8rem; }
 .stock-results li.row-link { cursor: pointer; }
-/* 15.25／15.26：今日日期在頁面標題 stock-analysis 下面、卡框外面（清單每列的日期已拿掉） */
-.page-date { font-size: .85rem; color: var(--muted); margin: -.5rem 0 .75rem; }
+/* 15.25／15.26：今日日期在頁面標題 stock-analysis 下面、卡框外面（清單每列的日期已拿掉）
+   15.27：日期到卡的間距收小（中間的空 #msg 是錯誤訊息預留位）——只鎖工具頁（#page-date 只有這頁有） */
+.page-date { font-size: .85rem; color: var(--muted); margin: -.5rem 0 0; }
+#page-date + .msg { margin-top: .25rem; }
 /* 15.26：標題後的小括號說明（Find a stock 那行） */
 .h2-sub { font-size: .85rem; font-weight: 400; color: var(--muted); }
 .stock-results .wl-up { color: var(--err); }
