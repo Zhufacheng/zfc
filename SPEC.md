@@ -927,14 +927,14 @@ alter table public.watchlist enable row level security;
 使用者原話：「**我希望我的關注列表可以讓用戶自行調整順序，在右邊remove按鈕的右邊添加一個按住可以拖拉的button。**」
 
 - **表**：`public.watchlist` 加 `sort_order integer`（`sql/watchlist.sql` 冪等：`add column if not exists`＋回填）。回填**只動 null 行**、照目前顯示順序（added_at 新→舊）編號：顯示是 asc（越小越上）→ 全 null 表（第一次跑）最新 0、愈舊愈大，顯示順序不變；已有編號時 null 行排在既有編號之後（`max+1` 起）。**已編號的行一律不碰** → 整檔重跑不會重置他已自訂的順序。（PGlite 真 Postgres 引擎實測：回填、冪等、自訂順序保留、4 policy、RLS 兩向全過，2026-12-04。）
-- **RLS**：加第四條 policy `watchlist_update_own`（for update，`auth.uid() = user_id`＋with check）——15.1 的「沒有 update policy」一句被這題取代。前端只 PATCH `{code, sort_order}`，不加寫 `added_at`。
+- **RLS**：加第四條 policy `watchlist_update_own`（for update，`auth.uid() = user_id`＋with check）——15.1 的「沒有 update policy」一句被這題取代。前端只寫 `sort_order`，不加寫 `added_at`。
 - **UI**：清單每列右端加 `⣿` 把手（`button.small.drag-handle`，`aria-label="Drag to reorder"`），**在 Remove 右邊**（他點名的位置）；Remove 保留 `margin-left:auto`，整組按鈕靠列右端。
 - **互動**（pointer 事件，桌面＋手機通用）：
   - 把手 `touch-action:none`（CSS）→ 手機按住拖的是列、不是捲頁。
   - **4px 死區**：移動不足 4px 當誤觸，不改順序、不打 PATCH。
   - 拖動中被拖列**就地換位**（照「中點在指針上方的列排前面」一次掃描判定，不另做佔位元）；列帶 `.dragging`（半透明）到放開。
-  - 放開＝新順序照 DOM 重編號 **0..n-1**、**一支 PATCH**（`PATCH /rest/v1/watchlist?user_id=eq.<uid>`，body `[{code, sort_order}, …]`）全送。
-  - **失敗回滾**：顯示錯誤＋重拉服务器順序重畫（不乐观更新）。
+  - 放開＝新順序照 DOM 重編號 **0..n-1**，只對**編號有變的列**送 PATCH；每列一支、**filter 帶完整主鍵**（`user_id=eq.<uid>&code=eq.<code>`）、body 單物件 `{sort_order}`（`Promise.all`）。**不送** array body 配部分主鍵 filter（`user_id=eq.<uid>`）——那形狀 409 PGRST102「多個行匹配單一物件」，見下方「同日修復（拖曳存檔 409）」。
+  - **失敗回滾**：任一列非 2xx → 顯示錯誤（帶第一個失敗的 status）＋重拉服务器順序重畫（不乐观更新）。
 - **新增排最上**（助手拍、要改就講）：POST 帶 `sort_order`＝目前最小值−1（空清單＝0）；數字會往負長，拖曳重編號一次就回到 0..n-1，自癒。
 - **GET** 改 `select=code,added_at,sort_order&order=sort_order.asc,added_at.desc`（`added_at` 降為同值 tie-breaker，顯示照舊不畫）。
 - **前端狀態**：`following` 由 `code → added_at` 改為 `code → {added_at, sort_order}`；開場拉清單抽成 `loadWatchlist()`（拖曳失敗回滾共用）。
@@ -944,6 +944,8 @@ alter table public.watchlist enable row level security;
 **檔案**：`sql/watchlist.sql`（欄＋update policy＋回填）、`js/watchlist.js`（`renderWatchlist` 加把手＋`onDragStart/onDragMove/onDragEnd`＋`nextSortOrder`＋`loadWatchlist`；POST/GET 改）、`css/styles.css`（`.drag-handle`、`li.dragging`）、`tests/watchlist-dom.test.js`（假 DOM 加 `insertBefore`／`getBoundingClientRect`（每列 48px 假版面）／`classList`／window 層 `fireWindow`；新增拖曳改順序、PATCH 失敗回滾、誤觸 3 測）。
 
 **同日修復（他瀏覽器回報「看得到把手但拖不動」）**：`ul.children` 在真瀏覽器是 **HTMLCollection，沒有 `.filter`**——第一幀 `pointermove` 就拋 TypeError、拖曳靜默死掉；假 DOM 的 `children` 是真 Array，76 條測試全綠也測不出（假 DOM 量不到的真實 DOM 行為，首例）。修法 `Array.from(ul.children)` 再動；加一條掃 `js/` 全檔的回歸測試（對 `.children` 直用陣列方法就紅）。
+
+**同日修復（他瀏覽器回報「拖得動，但放開不存檔：HTTP 409」）**：第一版的放開存檔用 **array body** 配**部分主鍵 filter**（`PATCH /watchlist?user_id=eq.<uid>`，body `[{code, sort_order}, …]`）——PostgREST 把每個 array 元素拿去比對 filter 命中的**所有**行，一個元素匹配多行就 **409 PGRST102**（multiple rows match single object）；本地假 fetch 不回 409、假 DOM 測不出（第二例假 DOM 量不到的真實 API 行為）。修法：改**逐列** PATCH、filter 帶**完整主鍵** `user_id=eq.<uid>&code=eq.<code>`、body 單物件 `{sort_order}`，且只送編號有變的列。
 
 **未驗**：本機沒有圖形瀏覽器——桌面／手機的真實拖曳手感（死區大小、換位節奏、手機是否會捲頁）由他的瀏覽器定案。
 

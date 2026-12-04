@@ -425,7 +425,7 @@ test("whoami 回 403（session 被撤銷）：清掉本地身分、退回未登�
 // ---- 15.17 拖曳排序 ----
 // 假版面 48px 每列：2330 列中點＝24、2454 列中點＝72
 
-test("拖曳把手改順序：列就地重排，放開後一支 PATCH 送 0..n-1 新編號", async function () {
+test("拖曳把手改順序：列就地重排，放開後逐列完整主鍵 PATCH 送 0..n-1 新編號", async function () {
   const p = loadPage({ routes: TWO_ROW_ROUTES, storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
   await p.flush();
   const rows = watchlistRows(p);
@@ -447,13 +447,16 @@ test("拖曳把手改順序：列就地重排，放開後一支 PATCH 送 0..n-1
   const after = watchlistRows(p);
   assert.match(rowText(after[0]), /2454 聯發科/);
   assert.match(rowText(after[1]), /2330 台積電/);
+  // 2026-12-04 修法（線上 409 PGRST102：array body 配部分主鍵 user_id=eq.<uid>
+  // 「多個行匹配單一物件」）→ 每列一支 PATCH、filter 帶完整主鍵、body 單物件
   const patches = p.calls.filter(function (c) { return c.method === "PATCH" && c.url.indexOf("/rest/v1/watchlist") >= 0; });
-  assert.strictEqual(patches.length, 1, "一次拖完只打一支 PATCH");
+  assert.strictEqual(patches.length, 2, "兩列編號都變 → 兩支逐列 PATCH");
   assert.match(patches[0].url, /user_id=eq\.u1/);
-  assert.deepStrictEqual(JSON.parse(patches[0].init.body), [
-    { code: "2454", sort_order: 0 },
-    { code: "2330", sort_order: 1 }
-  ]);
+  assert.match(patches[0].url, /code=eq\.2454/);
+  assert.deepStrictEqual(JSON.parse(patches[0].init.body), { sort_order: 0 });
+  assert.match(patches[1].url, /user_id=eq\.u1/);
+  assert.match(patches[1].url, /code=eq\.2330/);
+  assert.deepStrictEqual(JSON.parse(patches[1].init.body), { sort_order: 1 });
 });
 
 test("PATCH 失敗：顯示錯誤、重拉服务器順序回滾", async function () {

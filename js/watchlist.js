@@ -204,18 +204,28 @@
     dragState = null;
     st.li.classList.remove("dragging");
     if (!st.moved) return;
-    // 新順序＝目前 DOM 順序 → 重編號 0..n-1，一支 PATCH 全送
+    // 新順序＝目前 DOM 順序 → 重編號 0..n-1。
+    // 每列一支 PATCH、filter 帶完整主鍵（2026-12-04 實測：array body 配部分主鍵
+    // user_id=eq.<uid> 會 409 PGRST102「多個行匹配單一物件」，此形狀跨 PostgREST 版本都穩）
     const ul = $("watchlist-rows");
     const order = Array.from(ul.children).filter(function (c) { return c.dataset && c.dataset.code; })
                             .map(function (c) { return c.dataset.code; });
     if (order.length !== Object.keys(following).length) return;
-    const body = order.map(function (c, i) { return { code: c, sort_order: i }; });
-    const path = "/watchlist?user_id=eq." + encodeURIComponent(session.user_id);
-    rest(path, "PATCH", session.access_token, body).then(function (r) {
-      if (r.ok) {
+    const changed = [];
+    order.forEach(function (c, i) {
+      if (following[c].sort_order !== i) changed.push({ code: c, sort_order: i });
+    });
+    if (changed.length === 0) return;
+    Promise.all(changed.map(function (row) {
+      return rest("/watchlist?user_id=eq." + encodeURIComponent(session.user_id) +
+                  "&code=eq." + encodeURIComponent(row.code),
+                  "PATCH", session.access_token, { sort_order: row.sort_order });
+    })).then(function (rs) {
+      const bad = rs.filter(function (r) { return !r.ok; });
+      if (bad.length === 0) {
         order.forEach(function (c, i) { following[c].sort_order = i; });
       } else {
-        msg("Could not save watchlist order (HTTP " + r.status + ").", "err");
+        msg("Could not save watchlist order (HTTP " + bad[0].status + ").", "err");
         // 失敗回滾：重拉服务器順序重畫
         loadWatchlist();
       }
