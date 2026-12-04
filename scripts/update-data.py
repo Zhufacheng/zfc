@@ -5,12 +5,14 @@
 # 用法：python3 scripts/update-data.py   （任何目錄執行皆可，路徑自動定位 repo 根）
 # 行為：照 data/stock-list.json 每檔從 Yahoo 全量重抓股價＋股利，重寫
 #       data/<code>_<name>/price.csv 與 dividend.csv。任一檔失敗 → exit 1（不 commit）。
+#       全部成功再重寫 data/latest.json（每檔最新收盤＋日期，清單頁顯示用，SPEC 15.20）。
 #       無新數據＝檔無變動，由呼叫方照 git diff 決定要不要 commit。
 
 import json, os, sys, time, urllib.request
 
 CONFIG = {
     "list_file": "data/stock-list.json",          # 個股清單（code → name）
+    "latest_file": "data/latest.json",            # 清單頁最新價摘要（code → {date, close}，SPEC 15.20）
     "data_dir": "data",                           # 資料根目錄
     "user_agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                    "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"),
@@ -81,6 +83,7 @@ def main():
         stocks = json.load(f)
 
     failures = []
+    latest = {}
     for i, s in enumerate(stocks):
         code, name = s["code"], s["name"]
         folder = os.path.join(data_dir, "%s_%s" % (code, name))
@@ -98,6 +101,8 @@ def main():
             f.write("日期,收盤價\n" + "\n".join(price_rows) + "\n")
         with open(os.path.join(folder, "dividend.csv"), "w", encoding="utf-8") as f:
             f.write("日期,現金股利,股票股利\n" + (("\n".join(div_rows) + "\n") if div_rows else ""))
+        d, c = price_rows[-1].split(",")
+        latest[code] = {"date": d, "close": float(c)}
         print("  %s %s: price %d 列（null 丟 %d）%s .. %s | div %d 列"
               % (code, name, len(price_rows), nulls, price_rows[0], price_rows[-1], len(div_rows)))
         if i < len(stocks) - 1:
@@ -106,6 +111,9 @@ def main():
     if failures:
         print("%d 檔失敗：%s" % (len(failures), ", ".join(failures)))
         sys.exit(1)
+    # 全部成功才重寫摘要：任一檔失敗就不 commit，latest.json 也留著舊的（跟 price.csv 同步）
+    with open(os.path.join(ROOT, CONFIG["latest_file"]), "w", encoding="utf-8") as f:
+        f.write(json.dumps(latest, ensure_ascii=False, indent=1) + "\n")
     print("全部 %d 檔更新完成。" % len(stocks))
 
 

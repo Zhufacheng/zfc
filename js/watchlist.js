@@ -60,6 +60,7 @@
   let following = {};  // code -> {added_at, sort_order}（服务器的列；剛加的暫用本機值，15.17）
   let session = null;  // 當前 session（含 user_id）
   let editMode = false; // 15.18：編輯模式（清單列顯示 Remove＋拖曳把手）；默認隱藏
+  let latest = {};   // 15.20：code -> {date, close}（data/latest.json，清單檢視模式顯示最新價）
 
   // ---- 搜尋 ----
   // 比對規則（SPEC 15.2）：代碼前綴 或 中文名含子串，大小寫不敏感
@@ -77,6 +78,9 @@
     if (text !== undefined) e.textContent = text;
     return e;
   }
+
+  // 15.20：價的格式跟個股頁圖表一致（千分位、最多一位小數）
+  function fmtPrice(p) { return p.toLocaleString("en-US", { maximumFractionDigits: 1 }); }
 
   function renderResults() {
     const ul = $("stock-results");
@@ -147,6 +151,15 @@
       const nameLink = el("a", "stock-name", s ? r.code + " " + s.name : r.code);
       nameLink.href = stockUrl(r.code);
       li.appendChild(nameLink);
+      // 15.20：檢視模式（非編輯）名稱右邊顯示最新收盤＋日期；
+      // 库里沒有這檔（latest.json 沒這筆）就只显示名稱
+      if (!editMode) {
+        const l = latest[r.code];
+        if (l) {
+          li.appendChild(el("span", "wl-last", fmtPrice(l.close)));
+          li.appendChild(el("span", "wl-date", l.date));
+        }
+      }
       // 15.18：默認只有名稱連結；Remove＋拖曳把手只在編輯模式顯示
       if (editMode) {
         const btn = el("button", "small row-end", "Remove");
@@ -308,6 +321,15 @@
       }).catch(function () { stocks = []; });
   }
 
+  // 15.20：最新價摘要是展示用——拿不到就 quietly 空（清單功能不依賴它，不報錯）
+  function loadLatest() {
+    return fetch(cfg.latest_path).then(function (res) { return res.text(); })
+      .then(function (text) {
+        try { latest = JSON.parse(text) || {}; } catch (e) { latest = {}; }
+        renderWatchlist();
+      }).catch(function () { latest = {}; });
+  }
+
   // 拉清單（開場與拖曳失敗回滾共用）；15.17：多取 sort_order，照它排序
   function loadWatchlist() {
     rest("/watchlist?select=code,added_at,sort_order&order=sort_order.asc,added_at.desc", "GET", session.access_token)
@@ -372,5 +394,6 @@
   window.addEventListener("stock-session-cleared", initSession);
 
   loadStocks();
+  loadLatest();
   initSession();
 })();

@@ -976,6 +976,20 @@ alter table public.watchlist enable row level security;
 
 **檔案**：`js/stock.js`（`drawHover` 抽出＋開場一次）、`tests/stock-page-dom.test.js`（新增「開場默認指最新收盤＋跟手照舊＋縮放後不畫」；滑鼠離開測加開場有準星斷言；加 `hoverOf` helper）。
 
+**測試**：全 **79 條過**。2026-12-04 他驗過：「可以了」。
+
+### 15.20 2026-12-04：清單顯示各股最新股價＋日期（檢視模式）
+
+使用者原話：「**下一步請你在my watchlist 還沒進入edit狀態的時候，顯示每檔股票的最新股價在名字後面，要有股價和日期**」。
+
+- **位置**：清單每列**檢視模式**（非編輯）＝名稱連結右邊 `收盤價  日期`（例 `2,145  2026-12-04`）；**編輯模式不顯示**（照他原話「還沒進入edit狀態的時候」，編輯列＝名稱＋Remove＋把手）。
+- **資料源**：新增 `data/latest.json`（約 0.6 KB，`code → {date, close}`，一次 fetch 全部股票）——**不是**前端逐檔抓全量 price.csv（2330 一檔 115 KB，21 檔 >2 MB，手機負擔不起）；內容＝各股 price.csv 末列。
+- **同步**：`scripts/update-data.py`（每日台北 15:05／手動 Actions job）21 檔**全部成功**才重寫 latest.json；任一檔失敗 exit 1 不 commit，舊 latest.json 保留（跟 price.csv 永遠同源同步）。首份由 repo 現成 price.csv 生成。
+- **顯示值語意**：＝库里最新一個交易日收盤（平日收盤後 30 分鐘更新；週末／假日是最近交易日）。
+- **fallback**：latest.json 拿不到、或清單裡有库里沒有的代碼 → 該列只顯示名稱、不報錯（展示用，清單功能不依賴它）。
+
+**檔案**：`data/latest.json`（新）、`scripts/update-data.py`（重寫摘要）、`config.js`（`latest_path`）、`js/watchlist.js`（`loadLatest`＋檢視模式價 span＋`fmtPrice`）、`css/styles.css`（`.wl-last`／`.wl-date`）、`tests/watchlist-dom.test.js`（latest.json 路由；檢視模式＝名稱＋價＋日期、編輯模式無價斷言；`latestOf` helper 讀真 price.csv 末列）。
+
 **測試**：全 **79 條過**。
 
 

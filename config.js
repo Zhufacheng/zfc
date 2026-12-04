@@ -20,5 +20,9 @@ window.STOCK_CONFIG = {
 
   // 工具頁搜尋清單（SPEC 15）：库里已有個股的 代碼→中文名。
   // 新增個股資料夾的同一個 commit 要在这里加一行（Pages 沒有 build 步驟，手動維護）
-  stock_list_path: "/data/stock-list.json"
+  stock_list_path: "/data/stock-list.json",
+
+  // 清單頁最新價摘要（SPEC 15.20）：code → {date, close}，
+  // 由 scripts/update-data.py 每次更新時從各 price.csv 末列重寫
+  latest_path: "/data/latest.json"
 };

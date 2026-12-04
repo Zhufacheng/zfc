@@ -90,6 +90,7 @@ function makeElement(id, hidden) {
 
 const DEFAULT_ROUTES = [
   { method: "GET", includes: "stock-list.json", status: 200, body: fs.readFileSync(path.join(REPO, "data/stock-list.json"), "utf-8") },
+  { method: "GET", includes: "latest.json", status: 200, body: fs.readFileSync(path.join(REPO, "data/latest.json"), "utf-8") },
   { method: "GET", includes: "/auth/v1/user", status: 200, body: JSON.stringify({ id: "u1", email: "a@b.c" }) },
   { method: "GET", includes: "/rest/v1/watchlist", status: 200, body: JSON.stringify([{ code: "2330", added_at: "2026-12-02T08:00:00Z", sort_order: 0 }]) },
   { method: "POST", includes: "/rest/v1/watchlist", status: 201, body: "" },
@@ -199,6 +200,16 @@ function rowButton(li, label) {
 }
 function watchlistRows(p) { return p.els["watchlist-rows"].children; }
 
+// 15.20：讀真 price.csv 末列（＝latest.json 的來源），斷言清單顯示的最新價
+function latestOf(code) {
+  const list = JSON.parse(fs.readFileSync(path.join(REPO, "data/stock-list.json"), "utf-8"));
+  const s = list.filter(function (x) { return x.code === code; })[0];
+  const lines = fs.readFileSync(path.join(REPO, "data", code + "_" + s.name, "price.csv"), "utf-8").trim().split("\n");
+  const col = lines[lines.length - 1].split(",");
+  return { date: col[0], close: Number(col[1]) };
+}
+function fmtPrice(p) { return p.toLocaleString("en-US", { maximumFractionDigits: 1 }); }
+
 test("工具頁結構：搜尋框＋結果列＋清單區，仍沒有 <form>", function () {
   const p = loadPage({});
   assert.match(p.html, /id="stock-q"/);
@@ -298,10 +309,15 @@ test("已登入（session 有 user_id）：拉清單，默認（非編輯）清�
   const rows = watchlistRows(p);
   assert.strictEqual(rows.length, 1);
   assert.match(rowText(rows[0]), /2330 台積電/);
-  // 15.18：默認＝名稱連結 only；Remove／把手要 Edit 才出
-  assert.strictEqual(rows[0].children.length, 1, "默認清單列只有名稱連結");
+  // 15.18：默認沒有 Remove／把手；15.20：名稱右邊多最新收盤＋日期
   assert.ok(!rowButton(rows[0], "Remove"), "默認沒有 Remove");
+  assert.strictEqual(rows[0].children.length, 3, "默認清單列＝名稱＋最新價＋日期");
   assert.strictEqual(rows[0].children[0].href, "/stock-analysis/stock/?code=2330", "清單名稱也要連結到個股詳情頁");
+  const last = latestOf("2330");
+  assert.match(rows[0].children[1].className, /wl-last/);
+  assert.strictEqual(rows[0].children[1].textContent, fmtPrice(last.close), "最新價＝price.csv 末列收盤");
+  assert.match(rows[0].children[2].className, /wl-date/);
+  assert.strictEqual(rows[0].children[2].textContent, last.date, "日期＝price.csv 末列日期");
   assert.strictEqual(rows[0].dataset.code, "2330", "列帶 data-code（拖曳定位用）");
 
   typeQuery(p, "2330");
@@ -357,13 +373,14 @@ test("Edit 開關（15.18）：Edit 顯示 Remove＋把手、字變 Cancel edit�
   await p.flush();
   const btn = p.els["watchlist-edit"];
   assert.strictEqual(btn.textContent, "Edit");
-  assert.strictEqual(watchlistRows(p)[0].children.length, 1, "默認沒有控件");
+  assert.strictEqual(watchlistRows(p)[0].children.length, 3, "默認：名稱＋最新價＋日期（15.20），沒有控件");
 
   btn.dispatch("click");
   assert.strictEqual(btn.textContent, "Cancel edit", "進入編輯模式");
   let rows = watchlistRows(p);
   rows.forEach(function (li) {
-    assert.strictEqual(li.children.length, 3, "編輯模式：名稱＋Remove＋把手");
+    assert.strictEqual(li.children.length, 3, "編輯模式：名稱＋Remove＋把手（不顯示最新價，15.20 限檢視模式）");
+    assert.ok(!li.children.some(function (c) { return c.className === "wl-last"; }), "編輯模式沒有最新價");
     const removeBtn = rowButton(li, "Remove");
     assert.ok(removeBtn, "要有 Remove 鈕");
     assert.match(removeBtn.className, /row-end/, "Remove 靠右");
@@ -376,7 +393,7 @@ test("Edit 開關（15.18）：Edit 顯示 Remove＋把手、字變 Cancel edit�
   btn.dispatch("click");
   assert.strictEqual(btn.textContent, "Edit", "取消編輯");
   rows = watchlistRows(p);
-  assert.strictEqual(rows[0].children.length, 1, "控件收回，只剩名稱");
+  assert.ok(rows[0].children.some(function (c) { return c.className === "wl-last"; }), "控件收回，最新價跟著回來");
   assert.ok(!rowButton(rows[0], "Remove"));
 });
 

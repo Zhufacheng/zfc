@@ -82,6 +82,10 @@ button,
 .row { display: flex; gap: .5rem; flex-wrap: wrap; }
 .hint { color: var(--muted); font-size: .8rem; margin: .5rem 0 0; }
 
+/* 15.20：清單檢視模式的名稱右邊＝最新收盤＋日期（data/latest.json） */
+.stock-results .wl-last { font-size: .9rem; }
+.stock-results .wl-date { color: var(--muted); font-size: .8rem; }
+
 /* 15.18：My watchlist 標題＋右側 Edit 鈕同一排 */
 .wl-head { align-items: center; }
 .wl-head h2 { margin: 0; }
