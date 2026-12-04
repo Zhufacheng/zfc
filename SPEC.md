@@ -1014,6 +1014,6 @@ alter table public.watchlist enable row level security;
 
 **檔案**：`js/stock.js`（high／low 的 circle＋label `fill` 對調）、`css/styles.css`（`#chart-note .hi`→`var(--err)`、`.lo`→`var(--ok)`）、`tests/stock-page-dom.test.js`（hi／lo 標籤的 fill filter 對調，測題與註解同步）。
 
-**測試**：全 **80 條過**。
+**測試**：全 **80 條過**。2026-12-04 他驗過：「可以了」。
 
 
