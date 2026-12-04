@@ -1002,6 +1002,18 @@ alter table public.watchlist enable row level security;
 
 **檔案**：`data/latest.json`（加 `prev`）、`scripts/update-data.py`、`js/watchlist.js`（`dir` class：`wl-up`／`wl-down`／平盤無）、`css/styles.css`（`margin-left:auto`＋`.wl-up`／`.wl-down` 色）、`tests/watchlist-dom.test.js`（漲跌 class 照真檔算斷言；新增平盤專測：假資料 `close==prev` → 無色 class）。
 
+**測試**：全 **80 條過**。2026-12-04 他驗過：「可以了」。
+
+### 15.22 2026-12-04：圖表最高／最低點顏色反轉（High 紅、Low 綠）
+
+使用者原話：「**在圖表左上角和裏面的最高最低點的顔色請更正，最高點用紅色，最低用綠色**」。
+
+- 15.13 原裁決是 High 綠／Low 紅；本次**反轉**：圖上**最高點（圓點＋點旁價標籤）＝紅 `#a12626`**、**最低點＝綠 `#1a6b34`**；圖上方文字列同色（`.hi` 紅、`.lo` 綠）。
+- 紅＝高／漲，跟 15.21 清單漲紅跌綠、台股慣例一致。
+- 位置、標價、跟手／縮放重算行為全部照舊，只換色。
+
+**檔案**：`js/stock.js`（high／low 的 circle＋label `fill` 對調）、`css/styles.css`（`#chart-note .hi`→`var(--err)`、`.lo`→`var(--ok)`）、`tests/stock-page-dom.test.js`（hi／lo 標籤的 fill filter 對調，測題與註解同步）。
+
 **測試**：全 **80 條過**。
 
 

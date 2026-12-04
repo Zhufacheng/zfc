@@ -251,19 +251,19 @@
       if (!lo || v.p < lo.p) lo = v;
     }
     if (hi) {
-      svg.appendChild(make("circle", { cx: X(hi.t), cy: Y(hi.p), r: 4, fill: "#1a6b34" }));
-      const hiLbl = make("text", { x: X(hi.t), y: Y(hi.p) - 8, "font-size": 11, "font-weight": 600, fill: "#1a6b34", "text-anchor": "middle" });
+      svg.appendChild(make("circle", { cx: X(hi.t), cy: Y(hi.p), r: 4, fill: "#a12626" }));
+      const hiLbl = make("text", { x: X(hi.t), y: Y(hi.p) - 8, "font-size": 11, "font-weight": 600, fill: "#a12626", "text-anchor": "middle" });
       hiLbl.textContent = fmtPrice(hi.p);
       svg.appendChild(hiLbl);
     }
     if (lo) {
-      svg.appendChild(make("circle", { cx: X(lo.t), cy: Y(lo.p), r: 4, fill: "#a12626" }));
-      const loLbl = make("text", { x: X(lo.t), y: Y(lo.p) + 15, "font-size": 11, "font-weight": 600, fill: "#a12626", "text-anchor": "middle" });
+      svg.appendChild(make("circle", { cx: X(lo.t), cy: Y(lo.p), r: 4, fill: "#1a6b34" }));
+      const loLbl = make("text", { x: X(lo.t), y: Y(lo.p) + 15, "font-size": 11, "font-weight": 600, fill: "#1a6b34", "text-anchor": "middle" });
       loLbl.textContent = fmtPrice(lo.p);
       svg.appendChild(loLbl);
     }
     if (hi && lo) {
-      // High 綠、Low 紅，跟圖上極值點同色（15.13）；內容只有自檔 CSV 的數字與日期，無用戶輸入
+      // High 紅、Low 綠，跟圖上極值點同色（15.13，2026-12-04 裁決反過來＝15.22）；內容只有自檔 CSV 的數字與日期，無用戶輸入
       chartNote.innerHTML =
         '<span class="hi">High ' + fmtPrice(hi.p) + " (" + isoDate(hi.t) + ")</span>" +
         " \u00b7 " +

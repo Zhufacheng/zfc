@@ -132,9 +132,9 @@ button.small { padding: .2rem .7rem; font-size: .85rem; }
 #chart { touch-action: none; }
 #chart svg { display: block; width: 100%; height: auto; }
 #chart-bar h2 { margin-bottom: 0; }
-/* 圖上方 High/Low 那列（15.13）：High 綠、Low 紅，跟圖上極值點同色 */
-#chart-note .hi { color: var(--ok); font-weight: 600; }
-#chart-note .lo { color: var(--err); font-weight: 600; }
+/* 圖上方 High/Low 那列（15.13；2026-12-04 使用者裁決反過來＝15.22）：High 紅、Low 綠，跟圖上極值點同色 */
+#chart-note .hi { color: var(--err); font-weight: 600; }
+#chart-note .lo { color: var(--ok); font-weight: 600; }
 
 /* 詳情頁股利清單（15.14）：一列＝一次除息事件，最新在上 */
 .dividend-list { list-style: none; margin: .75rem 0 0; padding: 0; }

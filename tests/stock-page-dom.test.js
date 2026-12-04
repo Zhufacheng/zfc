@@ -458,7 +458,7 @@ test("十字準星：開頁默認指著最新收盤（15.19）；縮放／平移
   assert.strictEqual(hoverOf(p), null, "縮放後準星消失，等滑鼠再動");
 });
 
-test("高低點：預設視窗（最新 3 個月）時綠點紅點各一，文字＝該窗最高／最低", async function () {
+test("高低點：預設視窗（最新 3 個月）時紅點綠點各一，文字＝該窗最高／最低", async function () {
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
   const { a, b } = initView("2330");
@@ -467,18 +467,18 @@ test("高低點：預設視窗（最新 3 個月）時綠點紅點各一，文�
     p.els["chart-note"].textContent,
     "High " + fmtPrice(hi.p) + " (" + isoDate(hi.t) + ") · Low " + fmtPrice(lo.p) + " (" + isoDate(lo.t) + ")"
   );
-  // 15.13：High 段綠字 class、Low 段紅字 class（跟圖上極值點同色）
+  // 15.13＋15.22：High 段紅字 class、Low 段綠字 class（跟圖上極值點同色）
   assert.match(p.els["chart-note"].innerHTML, /<span class="hi">High /);
   assert.match(p.els["chart-note"].innerHTML, /<span class="lo">Low /);
   const circles = svgOf(p).children.filter(function (c) { return c.id === "circle"; });
   const fills = circles.map(function (c) { return c.getAttribute("fill"); }).sort();
-  assert.deepStrictEqual(fills, ["#1a6b34", "#a12626"], "最高綠點、最低紅點各一");
-  // 點旁標價（15.10）：綠字＝最高價、紅字＝最低價（axis 標籤 fill 是 #666，不會混進來）
+  assert.deepStrictEqual(fills, ["#1a6b34", "#a12626"], "最高紅點、最低綠點各一");
+  // 點旁標價（15.10）：紅字＝最高價、綠字＝最低價（axis 標籤 fill 是 #666，不會混進來）
   const hiLbls = svgOf(p).children.filter(function (c) {
-    return c.id === "text" && c.getAttribute("fill") === "#1a6b34";
+    return c.id === "text" && c.getAttribute("fill") === "#a12626";
   }).map(function (c) { return c.textContent; });
   const loLbls = svgOf(p).children.filter(function (c) {
-    return c.id === "text" && c.getAttribute("fill") === "#a12626";
+    return c.id === "text" && c.getAttribute("fill") === "#1a6b34";
   }).map(function (c) { return c.textContent; });
   assert.deepStrictEqual(hiLbls, [fmtPrice(hi.p)], "最高點旁邊標出最高價");
   assert.deepStrictEqual(loLbls, [fmtPrice(lo.p)], "最低點旁邊標出最低價");
