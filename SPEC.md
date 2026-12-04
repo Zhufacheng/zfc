@@ -945,7 +945,7 @@ alter table public.watchlist enable row level security;
 
 **同日修復（他瀏覽器回報「看得到把手但拖不動」）**：`ul.children` 在真瀏覽器是 **HTMLCollection，沒有 `.filter`**——第一幀 `pointermove` 就拋 TypeError、拖曳靜默死掉；假 DOM 的 `children` 是真 Array，76 條測試全綠也測不出（假 DOM 量不到的真實 DOM 行為，首例）。修法 `Array.from(ul.children)` 再動；加一條掃 `js/` 全檔的回歸測試（對 `.children` 直用陣列方法就紅）。
 
-**同日修復（他瀏覽器回報「拖得動，但放開不存檔：HTTP 409」）**：第一版的放開存檔用 **array body** 配**部分主鍵 filter**（`PATCH /watchlist?user_id=eq.<uid>`，body `[{code, sort_order}, …]`）——PostgREST 把每個 array 元素拿去比對 filter 命中的**所有**行，一個元素匹配多行就 **409 PGRST102**（multiple rows match single object）；本地假 fetch 不回 409、假 DOM 測不出（第二例假 DOM 量不到的真實 API 行為）。修法：改**逐列** PATCH、filter 帶**完整主鍵** `user_id=eq.<uid>&code=eq.<code>`、body 單物件 `{sort_order}`，且只送編號有變的列。
+**同日修復（他瀏覽器回報「拖得動，但放開不存檔：HTTP 409」）**：第一版的放開存檔用 **array body** 配**部分主鍵 filter**（`PATCH /watchlist?user_id=eq.<uid>`，body `[{code, sort_order}, …]`）——PostgREST 把每個 array 元素拿去比對 filter 命中的**所有**行，一個元素匹配多行就 **409 PGRST102**（multiple rows match single object）；本地假 fetch 不回 409、假 DOM 測不出（第二例假 DOM 量不到的真實 API 行為）。修法：改**逐列** PATCH、filter 帶**完整主鍵** `user_id=eq.<uid>&code=eq.<code>`、body 單物件 `{sort_order}`，且只送編號有變的列。2026-12-04 他在桌面驗過：拖動＋放開存檔 OK（「可以了」）。
 
 **未驗**：本機沒有圖形瀏覽器——桌面／手機的真實拖曳手感（死區大小、換位節奏、手機是否會捲頁）由他的瀏覽器定案。
 
