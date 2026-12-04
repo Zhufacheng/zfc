@@ -294,7 +294,7 @@ test("未登入按 Add → 跳帳號頁（tab=signin ＋ next 指回工具頁）
   assert.strictEqual(p.calls.filter(function (c) { return c.url.indexOf("/rest/v1/watchlist") >= 0; }).length, 0);
 });
 
-test("已登入（session 有 user_id）：拉清單，默認（非編輯）清單列只有名稱連結，Edit 鈕可見", async function () {
+test("已登入（session 有 user_id）：拉清單，默認（非編輯）清單列整行可點擊跳個股頁，Edit 鈕可見", async function () {
   const p = loadPage({ storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
   await p.flush();
 
@@ -313,19 +313,30 @@ test("已登入（session 有 user_id）：拉清單，默認（非編輯）清�
   assert.match(rowText(rows[0]), /2330 台積電/);
   // 15.18：默認沒有 Remove／把手；15.20：名稱右邊多最新收盤＋日期
   assert.ok(!rowButton(rows[0], "Remove"), "默認沒有 Remove");
-  assert.strictEqual(rows[0].children.length, 3, "默認清單列＝名稱＋最新價＋日期");
-  assert.strictEqual(rows[0].children[0].href, "/stock-analysis/stock/?code=2330", "清單名稱也要連結到個股詳情頁");
+  assert.strictEqual(rows[0].children.length, 4, "默認清單列＝名稱＋最新價(漲跌)＋漲跌幅＋日期");
+  assert.strictEqual(rows[0].children[0].href, undefined, "名稱是純文字、沒有 href（15.24 整行點擊跳轉）");
+  assert.match(rows[0].className, /row-link/, "檢視模式列可整行點擊");
   const last = latestOf("2330");
   // 15.21：漲跌色＝對前一交易日（price.csv 次末列）：漲 wl-up 紅、跌 wl-down 綠、平盤無 class（黑）
   const dir = last.close > last.prev ? " wl-up" : last.close < last.prev ? " wl-down" : "";
   assert.match(rows[0].children[1].className, /wl-last/);
   assert.strictEqual(rows[0].children[1].textContent, fmtPrice(last.close), "最新價＝price.csv 末列收盤");
   assert.strictEqual(rows[0].children[1].className, "wl-last" + dir, "價帶漲跌色 class（照真檔算）");
-  assert.strictEqual(rows[0].children[1].href, "/stock-analysis/stock/?code=2330", "最新價也是連結到個股詳情頁（15.23）");
-  assert.match(rows[0].children[2].className, /wl-date/);
-  assert.strictEqual(rows[0].children[2].textContent, last.date, "日期＝price.csv 末列日期");
-  assert.strictEqual(rows[0].children[2].className, "wl-date" + dir, "日期跟價同色");
+  // 15.24：價後（漲跌額）＋漲跌幅%（帶號、兩位小數、跟價同色）
+  const chg = last.close - last.prev;
+  const pct = chg / last.prev * 100;
+  const sign = chg > 0 ? "+" : chg < 0 ? "-" : "";
+  assert.strictEqual(rows[0].children[1].children[0].className, "wl-chg", "漲跌額在價的括號裡");
+  assert.strictEqual(rows[0].children[1].children[0].textContent, "(" + sign + Math.abs(chg).toFixed(2) + ")");
+  assert.strictEqual(rows[0].children[2].className, "wl-pct" + dir, "漲跌幅跟價同色");
+  assert.strictEqual(rows[0].children[2].textContent, sign + Math.abs(pct).toFixed(2) + "%");
+  assert.match(rows[0].children[3].className, /wl-date/);
+  assert.strictEqual(rows[0].children[3].textContent, last.date, "日期＝price.csv 末列日期");
+  assert.strictEqual(rows[0].children[3].className, "wl-date" + dir, "日期跟價同色");
   assert.strictEqual(rows[0].dataset.code, "2330", "列帶 data-code（拖曳定位用）");
+  // 15.24：整行點一下跳個股頁
+  rows[0].dispatch("click");
+  assert.deepStrictEqual(p.nav, ["/stock-analysis/stock/?code=2330"], "整行點擊跳個股詳情頁");
 
   typeQuery(p, "2330");
   const r = resultRows(p)[0];
@@ -380,7 +391,7 @@ test("Edit 開關（15.18）：Edit 顯示 Remove＋把手、字變 Cancel edit�
   await p.flush();
   const btn = p.els["watchlist-edit"];
   assert.strictEqual(btn.textContent, "Edit");
-  assert.strictEqual(watchlistRows(p)[0].children.length, 3, "默認：名稱＋最新價＋日期（15.20），沒有控件");
+  assert.strictEqual(watchlistRows(p)[0].children.length, 4, "默認：名稱＋最新價(漲跌)＋漲跌幅＋日期（15.20／15.24），沒有控件");
 
   btn.dispatch("click");
   assert.strictEqual(btn.textContent, "Cancel edit", "進入編輯模式");
@@ -421,8 +432,11 @@ test("15.21 平盤＝黑：收盤＝前一日 → span 沒有 wl-up／wl-down（
   const row = watchlistRows(p)[0];
   assert.strictEqual(row.children[1].className, "wl-last", "平盤沒有漲跌 class");
   assert.strictEqual(row.children[1].textContent, "100");
-  assert.strictEqual(row.children[2].className, "wl-date", "日期同樣沒有漲跌 class");
-  assert.strictEqual(row.children[2].textContent, "2026-12-04");
+  assert.strictEqual(row.children[1].children[0].textContent, "(0.00)", "平盤漲跌額 0.00");
+  assert.strictEqual(row.children[2].className, "wl-pct", "漲跌幅同樣沒有漲跌 class");
+  assert.strictEqual(row.children[2].textContent, "0.00%");
+  assert.strictEqual(row.children[3].className, "wl-date", "日期同樣沒有漲跌 class");
+  assert.strictEqual(row.children[3].textContent, "2026-12-04");
 });
 
 test("清單列按 Remove：DELETE 帶 user_id＋code，該列消失，搜尋結果回到 Add", async function () {

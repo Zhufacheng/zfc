@@ -82,6 +82,11 @@
   // 15.20：價的格式跟個股頁圖表一致（千分位、最多一位小數）
   function fmtPrice(p) { return p.toLocaleString("en-US", { maximumFractionDigits: 1 }); }
 
+  // 15.24：漲跌額／漲跌幅的帶號格式（漲＝＋、跌＝－、平盤不帶號），固定兩位小數
+  function fmtSigned(v, suffix) {
+    return (v > 0 ? "+" : v < 0 ? "-" : "") + Math.abs(v).toFixed(2) + (suffix || "");
+  }
+
   function renderResults() {
     const ul = $("stock-results");
     const q = $("stock-q").value;
@@ -148,21 +153,29 @@
       const li = el("li");
       li.dataset.code = r.code;
       // 不顯示 added 時間（2026-12-02 使用者裁決）；added_at 欄仍在表裡，同值排序用
-      const nameLink = el("a", "stock-name", s ? r.code + " " + s.name : r.code);
-      nameLink.href = stockUrl(r.code);
-      li.appendChild(nameLink);
+      li.appendChild(el("span", "stock-name", s ? r.code + " " + s.name : r.code));
+      // 15.24：檢視模式整行點一下跳個股頁；名稱／價／日期全是純文字，不做嵌套連結
+      // （15.23 把價做成連結被否決：color:inherit 權重蓋掉漲跌色 → 全黑）
+      if (!editMode) {
+        li.classList.add("row-link");
+        li.addEventListener("click", function () { location.href = stockUrl(r.code); });
+      }
       // 15.20：檢視模式（非編輯）顯示最新收盤＋日期（15.21 起靠最右）；
       // 库里沒有這檔（latest.json 沒這筆）就只显示名稱。
       // 15.21 漲跌色（對前一交易日收盤）：漲＝紅、跌＝綠、**平盤＝黑（預設色）**
+      // 15.24：價後面（漲跌額）＋漲跌幅%；沒有 prev 就只有價、不帶色
       if (!editMode) {
         const l = latest[r.code];
         if (l) {
-          const dir = (typeof l.prev === "number") ?
+          const hasPrev = typeof l.prev === "number" && l.prev > 0;
+          const dir = hasPrev ?
             (l.close > l.prev ? " wl-up" : l.close < l.prev ? " wl-down" : "") : "";
-          // 15.23：最新價也是連結到個股詳情頁（同名稱）；日期維持純文字
-          const priceLink = el("a", "wl-last" + dir, fmtPrice(l.close));
-          priceLink.href = stockUrl(r.code);
-          li.appendChild(priceLink);
+          const chg = hasPrev ? l.close - l.prev : 0;
+          // 順序：價（內嵌漲跌額）→ 漲跌幅 → 日期
+          const lastEl = el("span", "wl-last" + dir, fmtPrice(l.close));
+          if (hasPrev) lastEl.appendChild(el("span", "wl-chg", "(" + fmtSigned(chg) + ")"));
+          li.appendChild(lastEl);
+          if (hasPrev) li.appendChild(el("span", "wl-pct" + dir, fmtSigned(chg / l.prev * 100, "%")));
           li.appendChild(el("span", "wl-date" + dir, l.date));
         }
       }

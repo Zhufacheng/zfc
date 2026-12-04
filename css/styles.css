@@ -85,9 +85,12 @@ button,
 /* 15.20／15.21：清單檢視模式的最新收盤＋日期靠最右，價＋日期同帶漲跌色
    （對前一交易日：漲＝紅 var(--err)、跌＝綠 var(--ok)、平盤＝預設黑） */
 .stock-results .wl-last { font-size: .9rem; margin-left: auto; }
-/* 15.23：最新價也是連結到個股頁（同名稱）；顏色照樣走漲跌 class，外觀維持純文字 */
-.stock-results a.wl-last { color: inherit; text-decoration: none; }
+/* 15.24：價後（漲跌額）比價小一號、漲跌幅跟日期同號；檢視模式整行可點→手型
+   注意：顏色只走 wl-up／wl-down，別再對行內元素設 color——選擇器權重較高會蓋掉漲跌色（15.23 踩過：全黑） */
+.stock-results .wl-chg { font-size: .75rem; }
+.stock-results .wl-pct { font-size: .8rem; }
 .stock-results .wl-date { font-size: .8rem; }
+.stock-results li.row-link { cursor: pointer; }
 .stock-results .wl-up { color: var(--err); }
 .stock-results .wl-down { color: var(--ok); }
 
