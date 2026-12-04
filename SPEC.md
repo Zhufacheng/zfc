@@ -949,6 +949,21 @@ alter table public.watchlist enable row level security;
 
 **未驗**：本機沒有圖形瀏覽器——桌面／手機的真實拖曳手感（死區大小、換位節奏、手機是否會捲頁）由他的瀏覽器定案。
 
-**測試**：全 **77 條過**。
+**測試**：全 **77 條過**（15.18 落地後 78）。
+
+### 15.18 2026-12-04：清單編輯模式（默認藏 Remove／拖曳）
+
+使用者原話：「**下一步，我希望在默認狀態，My watchlist 的右邊有一個編輯按鈕，按下去才顯示目前有的remove 和 拖拉button，并且編輯變成取消編輯，等user編輯完成后，按取消編輯回到隱藏remove的狀態**」。
+
+- **默認＝檢視模式**：清單列只有股票名稱連結；**Remove 與 `⣿` 把手隱藏**。
+- **Edit 鈕**：`My watchlist` 標題右側（`<div class="row wl-head">` flex 排，`#watchlist-edit`）；**只在「已登入且清單非空」時顯示**（助手拍，要改就講）。
+- 點 **`Edit`** → 編輯模式：每列顯示 Remove＋拖曳把手（行為照 15.17：Remove 即刪、拖曳放開存檔），鈕字變 **`Cancel edit`**。
+- 點 **`Cancel edit`** → 回檢視模式：每列只剩名稱連結，字樣回 `Edit`。**沒有「復原」語意**——Remove／拖曳在動作當下就已存檔，取消編輯只收回控件。
+- 編輯模式把清單清空 → 鈕自動隱藏、編輯模式自動退出；之後 Add 的新列從檢視模式開始。登出／session 被清 → 同樣回檢視模式。
+- 字樣全英文（SPEC 12）：`Edit`／`Cancel edit` 是助手拍的字（他對應中文原話「編輯／取消編輯」），要換字先問。
+
+**檔案**：`stock-analysis/index.html`（wl-head＋鈕）、`css/styles.css`（`.wl-head`）、`js/watchlist.js`（`editMode`＋`updateEditButton()`＋`renderWatchlist` 依模式顯隱控件＋鈕 click 接線）、`tests/watchlist-dom.test.js`（新增 Edit 開關測；Remove／拖曳測先切編輯模式；未登入／登出斷言鈕隱藏）。
+
+**測試**：全 **78 條過**。
 
 

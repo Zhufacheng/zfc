@@ -34,7 +34,11 @@
 </section>
 
 <section class="card">
-  <h2>My watchlist</h2>
+  <!-- 15.18：標題右邊 Edit 鈕，切「顯示 Remove＋拖曳把手」的編輯模式 -->
+  <div class="row wl-head">
+    <h2>My watchlist</h2>
+    <button type="button" id="watchlist-edit" class="small" hidden>Edit</button>
+  </div>
   <p id="watchlist-guest" class="hint">Sign in to view your watchlist.</p>
   <ul id="watchlist-rows" class="stock-results" hidden></ul>
 </section>

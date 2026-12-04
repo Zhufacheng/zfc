@@ -60,7 +60,8 @@ node --test tests/*.test.js     # 不要用 `node --test tests/`，本機 node 2
 - **搜尋範圍＝库里已有的個股**（2026-12-02 定案）：清單檔 `data/stock-list.json`（現 21 檔）。**新增個股資料夾的同一個 commit 要在這份 JSON 加一行**（Pages 沒有 build 步驟，手動維護）。比對規則：代碼前綴或中文名含子串。
 - **清單存 Supabase**：`public.watchlist`（`user_id`＋`code`＋`added_at`＋`sort_order`，primary key `(user_id, code)`），RLS 四條 policy（select／insert／update／delete）只讓本人動自己的列。建表 SQL 在 `sql/watchlist.sql`（冪等），分工照舊：**助手寫 SQL、使用者在 dashboard 的 SQL Editor 貼著跑**。
 - **登入門檻**：搜尋公開；Add／Remove／看自己的清單要登入（未登入按 Add 跳 `/account/?tab=signin&next=…`）。
-- **清單可拖曳排序（2026-12-04 定案，SPEC 15.17）**：每列右端（Remove 右邊）有 `⣿` 把手，按住上下拖改順序；放開後重編號 0..n-1、**逐列**完整主鍵 PATCH 存進 `sort_order`（array body 配部分主鍵 filter 會 409 PGRST102，2026-12-04 實測改逐列），失敗顯示錯誤並回滾到服务器順序；新增股票排在最上。`sort_order` 是**新欄**——**要在 dashboard 重跑 `sql/watchlist.sql`**（冪等；跑之前清單頁會顯示 load 錯誤，跟「表還沒建」同級）。
+- **清單可拖曳排序（2026-12-04 定案，SPEC 15.17）**：每列右端（Remove 右邊）有 `⣿` 把手，按住上下拖改順序；放開後重編號 0..n-1、**逐列**完整主鍵 PATCH 存進 `sort_order`（array body 配部分主鍵 filter 會 409 PGRST102，2026-12-04 實測改逐列），失敗顯示錯誤並回滾到服务器順序；新增股票排在最上。
+- **清單編輯模式（2026-12-04 定案，SPEC 15.18）**：默認清單列只有名稱連結，Remove／拖曳把手隱藏；`My watchlist` 標題右側的 **Edit** 鈕（已登入且清單非空才顯示）切進編輯模式，字變 **Cancel edit**，再點收回。`sort_order` 是**新欄**——**要在 dashboard 重跑 `sql/watchlist.sql`**（冪等；跑之前清單頁會顯示 load 錯誤，跟「表還沒建」同級）。
 - 清單以**代碼**為準，名稱顯示時才對 `stock-list.json`。
 - **個股詳情頁第一版**（SPEC 15.6～15.16）：搜尋結果與清單的股票名稱是連結，指向 `/stock-analysis/stock/?code=<code>`；顯示代碼＋中文名＋左上角返回鈕（回工具頁）＋**歷史股價折線圖**（手繪 SVG，讀 `data/<code>_<name>/price.csv`；**開頁預設最新 3 個月**，`Reset zoom`／雙擊回全史；**可自由縮放**：滾輪／拖曳／`Reset zoom` 鈕，手機兩指縮放＋單指平移；**十字準星**：指到哪一天，直虛線＋橫虛線交於該日收盤點，**收盤價讀在橫線左端（價軸欄）、日期讀在直線下方（日期軸欄）**，兩讀數都墊**黃底**蓋住該格舊刻度；**綠點／紅點**（點旁標價）標出目前縮放範圍內的最高與最低收盤，圖上方一列文字列日期與價（**High 綠字／Low 紅字**，跟點同色），隨縮放變）＋**圖下方的股利清單**（讀 `data/<code>_<name>/dividend.csv`，一列＝一次除息事件，**最新在最上**，格式 `日期　Cash x.xx`／`Stock x.xx`；**默認只露最新 7 筆**，超過 7 筆時清單下有 **Show all／Show less** 開關鈕，點一下全展開、再點收回 7 筆；估值等內容未動工）。
 

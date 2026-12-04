@@ -210,11 +210,12 @@ test("工具頁結構：搜尋框＋結果列＋清單區，仍沒有 <form>", f
   assert.doesNotMatch(p.html, /<form\b/, "工具頁無表單的斷言（session-bar 測試）要照過");
 });
 
-test("開場未登入：清單區顯示 Sign in 提示，不打 /rest/v1/watchlist", async function () {
+test("開場未登入：清單區顯示 Sign in 提示，不打 /rest/v1/watchlist，沒有 Edit 鈕", async function () {
   const p = loadPage({});
   await p.flush();
   assert.strictEqual(p.els["watchlist-guest"].hidden, false);
   assert.strictEqual(p.els["watchlist-rows"].hidden, true);
+  assert.strictEqual(p.els["watchlist-edit"].hidden, true, "未登入不顯示 Edit 鈕（15.18）");
   assert.strictEqual(p.calls.filter(function (c) { return c.url.indexOf("/rest/v1/watchlist") >= 0; }).length, 0);
 });
 
@@ -280,7 +281,7 @@ test("未登入按 Add → 跳帳號頁（tab=signin ＋ next 指回工具頁）
   assert.strictEqual(p.calls.filter(function (c) { return c.url.indexOf("/rest/v1/watchlist") >= 0; }).length, 0);
 });
 
-test("已登入（session 有 user_id）：拉清單、清單列顯示代碼＋名稱＋日期＋Remove，搜尋結果標 Following", async function () {
+test("已登入（session 有 user_id）：拉清單，默認（非編輯）清單列只有名稱連結，Edit 鈕可見", async function () {
   const p = loadPage({ storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
   await p.flush();
 
@@ -290,18 +291,17 @@ test("已登入（session 有 user_id）：拉清單、清單列顯示代碼＋�
   assert.match(gets[0].url, /select=code,added_at,sort_order/);
   assert.match(gets[0].url, /order=sort_order\.asc,added_at\.desc/);
 
+  const editBtn = p.els["watchlist-edit"];
+  assert.strictEqual(editBtn.hidden, false, "已登入且清單非空 → Edit 鈕可見（15.18）");
+  assert.strictEqual(editBtn.textContent, "Edit", "默認是 Edit");
+
   const rows = watchlistRows(p);
   assert.strictEqual(rows.length, 1);
   assert.match(rowText(rows[0]), /2330 台積電/);
-  assert.strictEqual(rows[0].children.length, 3, "清單列＝名稱＋Remove＋拖曳把手（added 時間不顯示，2026-12-02 裁決；把手 15.17）");
+  // 15.18：默認＝名稱連結 only；Remove／把手要 Edit 才出
+  assert.strictEqual(rows[0].children.length, 1, "默認清單列只有名稱連結");
+  assert.ok(!rowButton(rows[0], "Remove"), "默認沒有 Remove");
   assert.strictEqual(rows[0].children[0].href, "/stock-analysis/stock/?code=2330", "清單名稱也要連結到個股詳情頁");
-  const removeBtn = rowButton(rows[0], "Remove");
-  assert.ok(removeBtn, "清單列要有 Remove 鈕");
-  assert.match(removeBtn.className, /row-end/, "Remove 帶 margin-left:auto（按鈕組靠右）");
-  const handle = rows[0].children[2];
-  assert.match(handle.className, /drag-handle/, "拖曳把手在 Remove 右邊（15.17）");
-  assert.strictEqual(handle.getAttribute("aria-label"), "Drag to reorder");
-  assert.ok(handle.listeners.pointerdown, "把手綁 pointerdown");
   assert.strictEqual(rows[0].dataset.code, "2330", "列帶 data-code（拖曳定位用）");
 
   typeQuery(p, "2330");
@@ -352,12 +352,43 @@ test("重複加入（409 主鍵衝突）：當成功處理，不報錯", async f
   assert.strictEqual(p.els["msg"].textContent, "");
 });
 
+test("Edit 開關（15.18）：Edit 顯示 Remove＋把手、字變 Cancel edit；再點收回", async function () {
+  const p = loadPage({ routes: TWO_ROW_ROUTES, storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
+  await p.flush();
+  const btn = p.els["watchlist-edit"];
+  assert.strictEqual(btn.textContent, "Edit");
+  assert.strictEqual(watchlistRows(p)[0].children.length, 1, "默認沒有控件");
+
+  btn.dispatch("click");
+  assert.strictEqual(btn.textContent, "Cancel edit", "進入編輯模式");
+  let rows = watchlistRows(p);
+  rows.forEach(function (li) {
+    assert.strictEqual(li.children.length, 3, "編輯模式：名稱＋Remove＋把手");
+    const removeBtn = rowButton(li, "Remove");
+    assert.ok(removeBtn, "要有 Remove 鈕");
+    assert.match(removeBtn.className, /row-end/, "Remove 靠右");
+    const handle = li.children[2];
+    assert.match(handle.className, /drag-handle/, "拖曳把手在 Remove 右邊（15.17）");
+    assert.strictEqual(handle.getAttribute("aria-label"), "Drag to reorder");
+    assert.ok(handle.listeners.pointerdown, "把手綁 pointerdown");
+  });
+
+  btn.dispatch("click");
+  assert.strictEqual(btn.textContent, "Edit", "取消編輯");
+  rows = watchlistRows(p);
+  assert.strictEqual(rows[0].children.length, 1, "控件收回，只剩名稱");
+  assert.ok(!rowButton(rows[0], "Remove"));
+});
+
 test("清單列按 Remove：DELETE 帶 user_id＋code，該列消失，搜尋結果回到 Add", async function () {
   const p = loadPage({ storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
+  await p.flush();
+  p.els["watchlist-edit"].dispatch("click"); // 15.18：Remove 只在編輯模式顯示
   await p.flush();
   const row = watchlistRows(p).filter(function (li) { return rowText(li).indexOf("2330") >= 0; })[0];
   rowButton(row, "Remove").dispatch("click");
   await p.flush();
+  assert.strictEqual(p.els["watchlist-edit"].hidden, true, "清單空了 → Edit 鈕跟著隱藏");
 
   const dels = p.calls.filter(function (c) { return c.method === "DELETE" && c.url.indexOf("/rest/v1/watchlist") >= 0; });
   assert.strictEqual(dels.length, 1);
@@ -397,6 +428,7 @@ test("登出：事件通知清單立刻收掉，回到未登入提示", async fu
   assert.strictEqual(p.els["watchlist-guest"].hidden, false, "登出後回到未登入提示");
   assert.strictEqual(p.els["watchlist-rows"].hidden, true);
   assert.strictEqual(p.els["watchlist-rows"].children.length, 0, "清單列要清掉");
+  assert.strictEqual(p.els["watchlist-edit"].hidden, true, "登出 → Edit 鈕隱藏（15.18）");
 });
 
 test("清單拉取失敗（表還沒建 → 404）：照實顯示錯誤，不假裝空清單", async function () {
@@ -433,8 +465,10 @@ test("拖曳把手改順序：列就地重排，放開後逐列完整主鍵 PATC
   assert.match(rowText(rows[0]), /2330 台積電/);
   assert.match(rowText(rows[1]), /2454 聯發科/);
 
+  // 15.18：先進編輯模式，把手才出現（重畫後 li 是新節點，要重新取）
+  p.els["watchlist-edit"].dispatch("click");
+  const handle = watchlistRows(p)[1].children[2];
   // 按 2454 列的把手（clientY 72）往上拖到 10（過 2330 中點 24）
-  const handle = rows[1].children[2];
   handle.dispatch("pointerdown", { clientY: 72, pointerId: 1, preventDefault: function () {} });
   assert.ok(rows[1].classList.contains("dragging"), "拖動中該列帶 dragging");
   p.fireWindow("pointermove", { clientY: 10, pointerId: 1, preventDefault: function () {} });
@@ -466,6 +500,7 @@ test("PATCH 失敗：顯示錯誤、重拉服务器順序回滾", async function
   });
   const p = loadPage({ routes: routes, storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
   await p.flush();
+  p.els["watchlist-edit"].dispatch("click"); // 15.18：先進編輯模式
   const handle = watchlistRows(p)[1].children[2];
   handle.dispatch("pointerdown", { clientY: 72, pointerId: 1, preventDefault: function () {} });
   p.fireWindow("pointermove", { clientY: 10, pointerId: 1, preventDefault: function () {} });
@@ -481,6 +516,7 @@ test("PATCH 失敗：顯示錯誤、重拉服务器順序回滾", async function
 test("輕點把手（移動 <4px）：不算拖曳，順序不變、不打 PATCH", async function () {
   const p = loadPage({ routes: TWO_ROW_ROUTES, storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
   await p.flush();
+  p.els["watchlist-edit"].dispatch("click"); // 15.18：先進編輯模式
   const handle = watchlistRows(p)[0].children[2];
   handle.dispatch("pointerdown", { clientY: 12, pointerId: 1, preventDefault: function () {} });
   p.fireWindow("pointermove", { clientY: 14, pointerId: 1, preventDefault: function () {} });

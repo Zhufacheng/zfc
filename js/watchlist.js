@@ -59,6 +59,7 @@
   let stocks = [];     // [{code, name}]，來自 stock-list.json
   let following = {};  // code -> {added_at, sort_order}（服务器的列；剛加的暫用本機值，15.17）
   let session = null;  // 當前 session（含 user_id）
+  let editMode = false; // 15.18：編輯模式（清單列顯示 Remove＋拖曳把手）；默認隱藏
 
   // ---- 搜尋 ----
   // 比對規則（SPEC 15.2）：代碼前綴 或 中文名含子串，大小寫不敏感
@@ -105,10 +106,20 @@
     });
   }
 
+  // 15.18：Edit 鈕只在「已登入且清單非空」時顯示；不該顯示時連編輯模式一起退掉
+  function updateEditButton() {
+    const b = $("watchlist-edit");
+    const show = !!(session && Object.keys(following).length > 0);
+    b.hidden = !show;
+    if (!show) editMode = false;
+    b.textContent = editMode ? "Cancel edit" : "Edit";
+  }
+
   function renderWatchlist() {
     const ul = $("watchlist-rows");
     const guest = $("watchlist-guest");
     ul.textContent = "";
+    updateEditButton();
     if (!session) {
       guest.hidden = false;
       ul.hidden = true;
@@ -136,16 +147,19 @@
       const nameLink = el("a", "stock-name", s ? r.code + " " + s.name : r.code);
       nameLink.href = stockUrl(r.code);
       li.appendChild(nameLink);
-      const btn = el("button", "small row-end", "Remove");
-      btn.type = "button";
-      btn.addEventListener("click", function () { removeStock(r.code); });
-      li.appendChild(btn);
-      // 15.17：拖曳把手在 Remove 右邊；pointer 事件（桌面＋手機通用），CSS touch-action:none
-      const handle = el("button", "small drag-handle", "⣿");
-      handle.type = "button";
-      handle.setAttribute("aria-label", "Drag to reorder");
-      handle.addEventListener("pointerdown", function (e) { onDragStart(e, li); });
-      li.appendChild(handle);
+      // 15.18：默認只有名稱連結；Remove＋拖曳把手只在編輯模式顯示
+      if (editMode) {
+        const btn = el("button", "small row-end", "Remove");
+        btn.type = "button";
+        btn.addEventListener("click", function () { removeStock(r.code); });
+        li.appendChild(btn);
+        // 15.17：拖曳把手在 Remove 右邊；pointer 事件（桌面＋手機通用），CSS touch-action:none
+        const handle = el("button", "small drag-handle", "⣿");
+        handle.type = "button";
+        handle.setAttribute("aria-label", "Drag to reorder");
+        handle.addEventListener("pointerdown", function (e) { onDragStart(e, li); });
+        li.appendChild(handle);
+      }
       ul.appendChild(li);
     });
   }
@@ -348,6 +362,12 @@
   }
 
   $("stock-q").addEventListener("input", renderResults);
+  // 15.18：Edit／Cancel edit 開關——切編輯模式重畫清單（Remove＋把手顯隱）
+  $("watchlist-edit").addEventListener("click", function () {
+    if (!session) return;
+    editMode = !editMode;
+    renderWatchlist();
+  });
   // session-bar 清身分時發這支事件（登出／whoami 403／refresh 失敗）→ 清單立刻收掉（SPEC 15.5）
   window.addEventListener("stock-session-cleared", initSession);
 
