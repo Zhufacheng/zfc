@@ -90,8 +90,10 @@ button,
 .stock-results .wl-chg { font-size: .75rem; }
 .stock-results .wl-pct { font-size: .8rem; }
 .stock-results li.row-link { cursor: pointer; }
-/* 15.25：今日日期在 Find a stock 標題上面（每列的日期已拿掉） */
-.page-date { font-size: .85rem; color: var(--muted); margin: 0 0 .25rem; }
+/* 15.25／15.26：今日日期在頁面標題 stock-analysis 下面、卡框外面（清單每列的日期已拿掉） */
+.page-date { font-size: .85rem; color: var(--muted); margin: -.5rem 0 .75rem; }
+/* 15.26：標題後的小括號說明（Find a stock 那行） */
+.h2-sub { font-size: .85rem; font-weight: 400; color: var(--muted); }
 .stock-results .wl-up { color: var(--err); }
 .stock-results .wl-down { color: var(--ok); }
 

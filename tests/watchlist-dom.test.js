@@ -218,7 +218,8 @@ test("工具頁結構：搜尋框＋結果列＋清單區，仍沒有 <form>", f
   assert.match(p.html, /id="stock-results"/);
   assert.match(p.html, /id="watchlist-guest"/);
   assert.match(p.html, /id="watchlist-rows"/);
-  assert.match(p.html, /Find a stock/);
+  assert.match(p.html, /<h2>Find a stock <span class="h2-sub">\((Stock code or name)\)<\/span><\/h2>/, "15.26：標題＋說明同一行（小括號）");
+  assert.doesNotMatch(p.html, /<label/, "15.26：獨立的 label 行已移除（input 帶 aria-label）");
   assert.match(p.html, /My watchlist/);
   assert.doesNotMatch(p.html, /<form\b/, "工具頁無表單的斷言（session-bar 測試）要照過");
 });
@@ -434,7 +435,7 @@ test("15.21 平盤＝黑：收盤＝前一日 → span 沒有 wl-up／wl-down（
   assert.strictEqual(row.children[2].textContent, "0.00%");
 });
 
-test("15.25：Find a stock 上面顯示今日日期（本機時間 YYYY-MM-DD）", async function () {
+test("15.25／15.26：頁面標題下面顯示今日日期（本機時間 YYYY-MM-DD，卡框外）", async function () {
   const p = loadPage({});
   await p.flush();
   const d = new Date();

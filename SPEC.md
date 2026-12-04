@@ -1054,4 +1054,15 @@ alter table public.watchlist enable row level security;
 
 **測試**：全 **81 條過**。
 
+### 15.26 2026-12-04：日期移到頁面標題下面＋Find a stock 標題合併一行
+
+使用者原話：「**1. 我不是要把時間放在Find a stock這個區域内的上面，是框框外面，在最上面的stock-analysis的下面顯示時間。 2. 把Find a stock 和它的下一行stock code or name整合成一行，用小括號**」。
+
+- `#page-date` 從 Find a stock 卡**裡面**移到**頁面標題 `stock-analysis` 下面、卡框外面**（topbar 之後第一行）；內容照 15.25＝本機今日 `YYYY-MM-DD`。
+- `Find a stock` 與下一行 label `Stock code or name` **合併成一行**：`Find a stock (Stock code or name)`，括號段是小字灰（`.h2-sub`）；獨立 `<label>` 移除，input 改帶 `aria-label="Stock code or name"` 保留可及性。
+
+**檔案**：`stock-analysis/index.html`（`#page-date` 搬家、h2 合併、刪 label）、`css/styles.css`（`.page-date` 邊距、`.h2-sub`）、`tests/watchlist-dom.test.js`（標題合併＋無 label 斷言、`page-date` 測題更新）。
+
+**測試**：全 **81 條過**。
+
 

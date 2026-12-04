@@ -21,17 +21,18 @@
   </div>
 </header>
 
+<!-- 15.25／15.26：今日日期（JS 寫入，本機時間）在頁面標題下面、卡框外面 -->
+<div id="page-date" class="page-date"></div>
+
 <!-- 分析內容（U1～U4）挂在這裡：U4 已動工（SPEC 15），其餘未動 -->
 <p id="msg" class="msg" role="status" aria-live="polite"></p>
 <noscript><p class="msg">This page needs JavaScript (to reach Supabase).</p></noscript>
 
 <!-- 查股＋個人關注清單（SPEC 15）：搜尋公開，Add／Remove／看清單要登入 -->
 <section class="card">
-  <!-- 15.25：今日日期（JS 寫入，本機時間） -->
-  <div id="page-date" class="page-date"></div>
-  <h2>Find a stock</h2>
-  <label for="stock-q">Stock code or name</label>
-  <input id="stock-q" type="text" autocomplete="off" placeholder="e.g. 2330">
+  <!-- 15.26：標題＋搜尋欄說明合併成一行（小括號） -->
+  <h2>Find a stock <span class="h2-sub">(Stock code or name)</span></h2>
+  <input id="stock-q" type="text" autocomplete="off" placeholder="e.g. 2330" aria-label="Stock code or name">
   <ul id="stock-results" class="stock-results"></ul>
 </section>
 
