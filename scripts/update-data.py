@@ -102,7 +102,11 @@ def main():
         with open(os.path.join(folder, "dividend.csv"), "w", encoding="utf-8") as f:
             f.write("日期,現金股利,股票股利\n" + (("\n".join(div_rows) + "\n") if div_rows else ""))
         d, c = price_rows[-1].split(",")
-        latest[code] = {"date": d, "close": float(c)}
+        entry = {"date": d, "close": float(c)}
+        if len(price_rows) >= 2:
+            _, pc = price_rows[-2].split(",")  # prev＝前一交易日收盤（清單漲跌色用，SPEC 15.21）
+            entry["prev"] = float(pc)
+        latest[code] = entry
         print("  %s %s: price %d 列（null 丟 %d）%s .. %s | div %d 列"
               % (code, name, len(price_rows), nulls, price_rows[0], price_rows[-1], len(div_rows)))
         if i < len(stocks) - 1:

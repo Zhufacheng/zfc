@@ -992,4 +992,16 @@ alter table public.watchlist enable row level security;
 
 **測試**：全 **79 條過**。
 
+### 15.21 2026-12-04：清單最新價靠最右＋漲跌色
+
+使用者原話：「**請你把價格和日期放到最右邊，并且帶上顔色，如果相比前一天的收盤價格漲了就顯示紅色，否則顯示綠色。**」＋「**如果一樣價格就顯示黑色**」。
+
+- **位置**：價＋日期從名稱右邊挪到**列最右**（`.wl-last` 帶 `margin-left:auto`，同 Remove 的靠右手法）。
+- **顏色**（對**前一交易日**收盤，價與日期同色）：**漲＝紅**（`var(--err)`）、**跌＝綠**（`var(--ok)`）、**平盤＝黑**（預設字色、無 class）——紅漲綠跌照台股慣例，跟個股頁 High／Low 同色。
+- **資料**：`data/latest.json` 每筆加 `prev`（price.csv 次末列收盤）；`scripts/update-data.py` 同步生成；只有 1 列的檔沒有 `prev` → 不帶色（實況 21 檔全有）。
+
+**檔案**：`data/latest.json`（加 `prev`）、`scripts/update-data.py`、`js/watchlist.js`（`dir` class：`wl-up`／`wl-down`／平盤無）、`css/styles.css`（`margin-left:auto`＋`.wl-up`／`.wl-down` 色）、`tests/watchlist-dom.test.js`（漲跌 class 照真檔算斷言；新增平盤專測：假資料 `close==prev` → 無色 class）。
+
+**測試**：全 **80 條過**。
+
 

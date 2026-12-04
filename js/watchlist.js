@@ -151,13 +151,16 @@
       const nameLink = el("a", "stock-name", s ? r.code + " " + s.name : r.code);
       nameLink.href = stockUrl(r.code);
       li.appendChild(nameLink);
-      // 15.20：檢視模式（非編輯）名稱右邊顯示最新收盤＋日期；
-      // 库里沒有這檔（latest.json 沒這筆）就只显示名稱
+      // 15.20：檢視模式（非編輯）顯示最新收盤＋日期（15.21 起靠最右）；
+      // 库里沒有這檔（latest.json 沒這筆）就只显示名稱。
+      // 15.21 漲跌色（對前一交易日收盤）：漲＝紅、跌＝綠、**平盤＝黑（預設色）**
       if (!editMode) {
         const l = latest[r.code];
         if (l) {
-          li.appendChild(el("span", "wl-last", fmtPrice(l.close)));
-          li.appendChild(el("span", "wl-date", l.date));
+          const dir = (typeof l.prev === "number") ?
+            (l.close > l.prev ? " wl-up" : l.close < l.prev ? " wl-down" : "") : "";
+          li.appendChild(el("span", "wl-last" + dir, fmtPrice(l.close)));
+          li.appendChild(el("span", "wl-date" + dir, l.date));
         }
       }
       // 15.18：默認只有名稱連結；Remove＋拖曳把手只在編輯模式顯示

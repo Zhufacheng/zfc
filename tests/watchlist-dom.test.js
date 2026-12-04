@@ -206,7 +206,9 @@ function latestOf(code) {
   const s = list.filter(function (x) { return x.code === code; })[0];
   const lines = fs.readFileSync(path.join(REPO, "data", code + "_" + s.name, "price.csv"), "utf-8").trim().split("\n");
   const col = lines[lines.length - 1].split(",");
-  return { date: col[0], close: Number(col[1]) };
+  const out = { date: col[0], close: Number(col[1]) };
+  if (lines.length >= 2) out.prev = Number(lines[lines.length - 2].split(",")[1]); // 15.21 漲跌色
+  return out;
 }
 function fmtPrice(p) { return p.toLocaleString("en-US", { maximumFractionDigits: 1 }); }
 
@@ -314,10 +316,14 @@ test("已登入（session 有 user_id）：拉清單，默認（非編輯）清�
   assert.strictEqual(rows[0].children.length, 3, "默認清單列＝名稱＋最新價＋日期");
   assert.strictEqual(rows[0].children[0].href, "/stock-analysis/stock/?code=2330", "清單名稱也要連結到個股詳情頁");
   const last = latestOf("2330");
+  // 15.21：漲跌色＝對前一交易日（price.csv 次末列）：漲 wl-up 紅、跌 wl-down 綠、平盤無 class（黑）
+  const dir = last.close > last.prev ? " wl-up" : last.close < last.prev ? " wl-down" : "";
   assert.match(rows[0].children[1].className, /wl-last/);
   assert.strictEqual(rows[0].children[1].textContent, fmtPrice(last.close), "最新價＝price.csv 末列收盤");
+  assert.strictEqual(rows[0].children[1].className, "wl-last" + dir, "價帶漲跌色 class（照真檔算）");
   assert.match(rows[0].children[2].className, /wl-date/);
   assert.strictEqual(rows[0].children[2].textContent, last.date, "日期＝price.csv 末列日期");
+  assert.strictEqual(rows[0].children[2].className, "wl-date" + dir, "日期跟價同色");
   assert.strictEqual(rows[0].dataset.code, "2330", "列帶 data-code（拖曳定位用）");
 
   typeQuery(p, "2330");
@@ -380,7 +386,7 @@ test("Edit 開關（15.18）：Edit 顯示 Remove＋把手、字變 Cancel edit�
   let rows = watchlistRows(p);
   rows.forEach(function (li) {
     assert.strictEqual(li.children.length, 3, "編輯模式：名稱＋Remove＋把手（不顯示最新價，15.20 限檢視模式）");
-    assert.ok(!li.children.some(function (c) { return c.className === "wl-last"; }), "編輯模式沒有最新價");
+    assert.ok(!li.children.some(function (c) { return c.className.indexOf("wl-last") >= 0; }), "編輯模式沒有最新價");
     const removeBtn = rowButton(li, "Remove");
     assert.ok(removeBtn, "要有 Remove 鈕");
     assert.match(removeBtn.className, /row-end/, "Remove 靠右");
@@ -393,8 +399,29 @@ test("Edit 開關（15.18）：Edit 顯示 Remove＋把手、字變 Cancel edit�
   btn.dispatch("click");
   assert.strictEqual(btn.textContent, "Edit", "取消編輯");
   rows = watchlistRows(p);
-  assert.ok(rows[0].children.some(function (c) { return c.className === "wl-last"; }), "控件收回，最新價跟著回來");
+  assert.ok(rows[0].children.some(function (c) { return c.className.indexOf("wl-last") >= 0; }), "控件收回，最新價跟著回來");
   assert.ok(!rowButton(rows[0], "Remove"));
+});
+
+test("15.21 平盤＝黑：收盤＝前一日 → span 沒有 wl-up／wl-down（走預設字色）", async function () {
+  const routes = DEFAULT_ROUTES.map(function (r) {
+    if (r.method === "GET" && r.includes === "/rest/v1/watchlist") {
+      return { method: "GET", includes: "/rest/v1/watchlist", status: 200, body: JSON.stringify([
+        { code: "FLAT", added_at: "2026-12-02T08:00:00Z", sort_order: 0 }
+      ]) };
+    }
+    if (r.method === "GET" && r.includes === "latest.json") {
+      return { method: "GET", includes: "latest.json", status: 200, body: JSON.stringify({ FLAT: { date: "2026-12-04", close: 100, prev: 100 } }) };
+    }
+    return r;
+  });
+  const p = loadPage({ routes: routes, storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
+  await p.flush();
+  const row = watchlistRows(p)[0];
+  assert.strictEqual(row.children[1].className, "wl-last", "平盤沒有漲跌 class");
+  assert.strictEqual(row.children[1].textContent, "100");
+  assert.strictEqual(row.children[2].className, "wl-date", "日期同樣沒有漲跌 class");
+  assert.strictEqual(row.children[2].textContent, "2026-12-04");
 });
 
 test("清單列按 Remove：DELETE 帶 user_id＋code，該列消失，搜尋結果回到 Add", async function () {
