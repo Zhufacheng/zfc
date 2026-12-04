@@ -173,7 +173,8 @@
     }
     e.preventDefault();
     const ul = $("watchlist-rows");
-    const rows = ul.children.filter(function (c) { return c.dataset && c.dataset.code; });
+    // children 是 HTMLCollection（沒有 .filter）→ 先 Array.from；假 DOM 的 children 是 Array，兩邊都過
+    const rows = Array.from(ul.children).filter(function (c) { return c.dataset && c.dataset.code; });
     // 應排到「中點在指針上方」的那些列之後（中點隨 DOM 順序單調，一次掃描）
     let beforeCount = 0;
     for (let i = 0; i < rows.length; i++) {
@@ -205,8 +206,8 @@
     if (!st.moved) return;
     // 新順序＝目前 DOM 順序 → 重編號 0..n-1，一支 PATCH 全送
     const ul = $("watchlist-rows");
-    const order = ul.children.filter(function (c) { return c.dataset && c.dataset.code; })
-                             .map(function (c) { return c.dataset.code; });
+    const order = Array.from(ul.children).filter(function (c) { return c.dataset && c.dataset.code; })
+                            .map(function (c) { return c.dataset.code; });
     if (order.length !== Object.keys(following).length) return;
     const body = order.map(function (c, i) { return { code: c, sort_order: i }; });
     const path = "/watchlist?user_id=eq." + encodeURIComponent(session.user_id);

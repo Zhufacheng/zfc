@@ -487,3 +487,19 @@ test("輕點把手（移動 <4px）：不算拖曳，順序不變、不打 PATCH
   assert.match(rowText(rows[0]), /2330 台積電/, "順序不變");
   assert.strictEqual(p.calls.filter(function (c) { return c.method === "PATCH"; }).length, 0, "誤觸不該打 PATCH");
 });
+
+// 回歸（2026-12-04「把手看得到但拖不動」）：真瀏覽器的 element.children 是 HTMLCollection，
+// 沒有 .filter/.map 等陣列方法；假 DOM 的 children 是真 Array 所以測不出。
+// 修法：一律 Array.from(ul.children) 再動。此測試掃 js/ 全檔，再犯就紅。
+test("js/ 不得對 .children 直用陣列方法（真瀏覽器是 HTMLCollection）", function () {
+  const files = fs.readdirSync(path.join(REPO, "js")).filter(function (f) { return f.endsWith(".js"); });
+  assert.ok(files.length > 0, "js/ 不該是空的");
+  files.forEach(function (f) {
+    const src = fs.readFileSync(path.join(REPO, "js", f), "utf-8");
+    assert.doesNotMatch(
+      src,
+      /\.children\s*\.\s*(filter|map|forEach|find|findIndex|indexOf|slice|splice|reduce|some|every|push|concat|pop|shift|unshift|sort)\b/,
+      f + "：.children 是 HTMLCollection 沒有陣列方法，要 Array.from 包起來"
+    );
+  });
+});

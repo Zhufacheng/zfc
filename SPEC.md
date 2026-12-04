@@ -943,8 +943,10 @@ alter table public.watchlist enable row level security;
 
 **檔案**：`sql/watchlist.sql`（欄＋update policy＋回填）、`js/watchlist.js`（`renderWatchlist` 加把手＋`onDragStart/onDragMove/onDragEnd`＋`nextSortOrder`＋`loadWatchlist`；POST/GET 改）、`css/styles.css`（`.drag-handle`、`li.dragging`）、`tests/watchlist-dom.test.js`（假 DOM 加 `insertBefore`／`getBoundingClientRect`（每列 48px 假版面）／`classList`／window 層 `fireWindow`；新增拖曳改順序、PATCH 失敗回滾、誤觸 3 測）。
 
+**同日修復（他瀏覽器回報「看得到把手但拖不動」）**：`ul.children` 在真瀏覽器是 **HTMLCollection，沒有 `.filter`**——第一幀 `pointermove` 就拋 TypeError、拖曳靜默死掉；假 DOM 的 `children` 是真 Array，76 條測試全綠也測不出（假 DOM 量不到的真實 DOM 行為，首例）。修法 `Array.from(ul.children)` 再動；加一條掃 `js/` 全檔的回歸測試（對 `.children` 直用陣列方法就紅）。
+
 **未驗**：本機沒有圖形瀏覽器——桌面／手機的真實拖曳手感（死區大小、換位節奏、手機是否會捲頁）由他的瀏覽器定案。
 
-**測試**：全 **76 條過**。
+**測試**：全 **77 條過**。
 
 
