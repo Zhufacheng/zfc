@@ -69,7 +69,7 @@ node --test tests/*.test.js     # 不要用 `node --test tests/`，本機 node 2
 
 ```
 data/
-  1101_台塑/
+  1101_台泥/
     price.csv        日期,收盤價                        6,692 列（2000-01-04 ～ 2026-12-03）
     dividend.csv     日期,現金股利,股票股利               25 列（2000-07-21 ～ 2026-07-01）
   2002_中鋼/
@@ -124,5 +124,5 @@ data/
 - 探測帳號 `probe+…@example.com` 數筆還留在 `auth.users`，要在 dashboard 的 Users 頁刪。
 - 用戶自己不能刪自己（v1 沒有這個指令）。
 - Supabase 裡那張 `profile` 表（顯示名稱）已經沒有程式在用；要清它在 dashboard 跑 `drop table public.profile;`。
-- 股價資料那條線 2026-12-01 開工（現 14 檔各兩檔）；台泥查無代碼跳過（SPEC 7.1），其餘個檔、財物表、U1～U3 的畫面都還沒動。
+- 股價資料那條線 2026-12-01 開工（現 14 檔各兩檔，台泥＝1101 經使用者裁決定名，SPEC 7.1）；其餘個檔、財物表、U1～U3 的畫面都還沒動。
 - `public.watchlist` 表要使用者在 dashboard 跑 `sql/watchlist.sql` 才存在；跑之前清單那區對登入用戶會顯示 HTTP 404 錯誤訊息。
