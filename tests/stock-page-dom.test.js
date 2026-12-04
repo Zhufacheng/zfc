@@ -18,8 +18,12 @@ const vm = require("node:vm");
 const REPO = path.resolve(__dirname, "..");
 const PAGE = "stock-analysis/stock/index.html";
 
-// 與 data/stock-list.json 同步（2026-12-02 加 2002 中鋼、2454 聯發科）
-const NAMES = { "2002": "中鋼", "2330": "臺積電", "2454": "聯發科", "5534": "長虹" };
+// 與 data/stock-list.json 同步（2026-12-02 加 2002 中鋼、2454 聯發科；2026-12-04 加十檔）
+const NAMES = {
+  "1101": "台塑", "2002": "中鋼", "2301": "光寶", "2303": "聯電", "2317": "鴻海",
+  "2330": "臺積電", "2332": "大聯大", "2383": "精英", "2408": "南亞", "2454": "聯發科",
+  "2880": "華南金", "2882": "國泰金", "3711": "日月光", "5534": "長虹"
+};
 
 function readScript(rel) { return fs.readFileSync(path.join(REPO, rel), "utf-8"); }
 function priceRows(code) {
@@ -243,6 +247,27 @@ test("?code=2002：中鋼＋預設視窗點數＋股利 27 筆默認露 7 筆", 
   assert.strictEqual(dividendRows("2002"), 27);
   assert.strictEqual(divVisible(p).length, 7, "超過 7 筆 → 默認露 7 筆");
   assert.strictEqual(p.els["dividends-expand"].hidden, false, "Show all 鈕出現");
+});
+
+// 2026-12-04 新增十檔個股：同走 stock-list.json 查名＋兩支 fetch
+const NEW10 = {
+  "1101": ["台塑", 25], "2301": ["光寶", 32], "2303": ["聯電", 21],
+  "2317": ["鴻海", 29], "2332": ["大聯大", 23], "2383": ["精英", 21],
+  "2408": ["南亞", 13], "2880": ["華南金", 24], "2882": ["國泰金", 24], "3711": ["日月光", 21]
+};
+test("2026-12-04 十檔：代碼＋中文名、預設視窗點數、股利列數", async function () {
+  for (const code of Object.keys(NEW10)) {
+    const [name, divs] = NEW10[code];
+    const p = loadPage({ search: "?code=" + code });
+    await p.flush();
+    assert.strictEqual(p.els["stock-title"].textContent, code + " " + name, code + " 標題");
+    const { pts } = firstLastT(code);
+    const { a: a0, b: b0 } = initView(code);
+    const DAY = 86400000;
+    const inView = pts.filter(function (pt) { return pt.t >= a0 - DAY && pt.t <= b0 + DAY; }).length;
+    assert.strictEqual(countPoints(p), inView, code + " 預設視窗點數");
+    assert.strictEqual(dividendRows(code), divs, code + " 股利列數");
+  }
 });
 
 test("滾輪縮放：Reset 回全範圍後縮放進（點數變少）、同錨點放大回全範圍", async function () {

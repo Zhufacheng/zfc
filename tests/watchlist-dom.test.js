@@ -167,26 +167,38 @@ test("開場未登入：清單區顯示 Sign in 提示，不打 /rest/v1/watchli
 test("搜尋比對規則：代碼前綴、名稱子串、無匹配、空輸入", async function () {
   const p = loadPage({});
   await p.flush();
+  // 預期數照真清單檔實算（2026-12-04 庫 4 檔→14 檔後，寫死的 1 不再成立）；
+  // 規則與 js/watchlist.js 一致：代碼前綴 or 名稱含子串
+  const list = JSON.parse(fs.readFileSync(path.join(REPO, "data/stock-list.json"), "utf-8"));
+  const expectMatches = function (q) {
+    return list.filter(function (s) {
+      return s.code.toLowerCase().indexOf(q.toLowerCase()) === 0 || s.name.toLowerCase().indexOf(q.toLowerCase()) >= 0;
+    }).length;
+  };
 
   typeQuery(p, "2330");
-  assert.strictEqual(resultRows(p).length, 1);
+  assert.strictEqual(resultRows(p).length, expectMatches("2330"));
   assert.match(rowText(resultRows(p)[0]), /2330 臺積電/);
   assert.ok(rowButton(resultRows(p)[0], "Add"), "未加入時是 Add 鈕");
   assert.strictEqual(resultRows(p)[0].children[0].href, "/stock-analysis/stock/?code=2330", "名稱連結到個股詳情頁");
 
-  typeQuery(p, "23"); // 代碼前綴
-  assert.strictEqual(resultRows(p).length, 1);
-  assert.match(rowText(resultRows(p)[0]), /2330 臺積電/);
+  typeQuery(p, "23"); // 代碼前綴（多檔同前綴，照清單數）
+  assert.strictEqual(resultRows(p).length, expectMatches("23"));
+  assert.ok(resultRows(p).length >= 1);
 
   typeQuery(p, "5534");
+  assert.strictEqual(resultRows(p).length, expectMatches("5534"));
   assert.match(rowText(resultRows(p)[0]), /5534 長虹/);
 
   typeQuery(p, "臺"); // 名稱子串（含「臺」的字）
-  assert.strictEqual(resultRows(p).length, 1);
+  assert.strictEqual(resultRows(p).length, expectMatches("臺"));
+  assert.ok(resultRows(p).length >= 1, "至少臺積電");
   typeQuery(p, "電");
-  assert.strictEqual(resultRows(p).length, 1);
+  assert.strictEqual(resultRows(p).length, expectMatches("電"));
+  assert.ok(resultRows(p).length >= 1, "至少聯電");
   typeQuery(p, "長");
-  assert.strictEqual(resultRows(p).length, 1);
+  assert.strictEqual(resultRows(p).length, expectMatches("長"));
+  assert.ok(resultRows(p).length >= 1, "至少長虹");
 
   typeQuery(p, "9999"); // 無匹配
   assert.strictEqual(resultRows(p).length, 1);
