@@ -18,9 +18,9 @@ const vm = require("node:vm");
 const REPO = path.resolve(__dirname, "..");
 const PAGE = "stock-analysis/stock/index.html";
 
-// 與 data/stock-list.json 同步（2026-12-02 加 2002 中鋼、2454 聯發科；2026-12-04 加十檔）
+// 與 data/stock-list.json 同步（2026-12-02 加 2002 中鋼、2454 聯發科；2026-12-04 加十檔＋1301 台塑）
 const NAMES = {
-  "1101": "台泥", "2002": "中鋼", "2301": "光寶", "2303": "聯電", "2317": "鴻海",
+  "1101": "台泥", "1301": "台塑", "2002": "中鋼", "2301": "光寶", "2303": "聯電", "2317": "鴻海",
   "2330": "台積電", "2332": "大聯大", "2383": "精英", "2408": "南亞", "2454": "聯發科",
   "2880": "華南金", "2882": "國泰金", "3711": "日月光", "5534": "長虹"
 };
@@ -249,15 +249,15 @@ test("?code=2002：中鋼＋預設視窗點數＋股利 27 筆默認露 7 筆", 
   assert.strictEqual(p.els["dividends-expand"].hidden, false, "Show all 鈕出現");
 });
 
-// 2026-12-04 新增十檔個股：同走 stock-list.json 查名＋兩支 fetch
-const NEW10 = {
-  "1101": ["台泥", 25], "2301": ["光寶", 32], "2303": ["聯電", 21],
+// 2026-12-04 新增十檔個股＋台塑（十檔驗收後補上）：同走 stock-list.json 查名＋兩支 fetch
+const NEW11 = {
+  "1101": ["台泥", 25], "1301": ["台塑", 28], "2301": ["光寶", 32], "2303": ["聯電", 21],
   "2317": ["鴻海", 29], "2332": ["大聯大", 23], "2383": ["精英", 21],
   "2408": ["南亞", 13], "2880": ["華南金", 24], "2882": ["國泰金", 24], "3711": ["日月光", 21]
 };
-test("2026-12-04 十檔：代碼＋中文名、預設視窗點數、股利列數", async function () {
-  for (const code of Object.keys(NEW10)) {
-    const [name, divs] = NEW10[code];
+test("2026-12-04 十一檔：代碼＋中文名、預設視窗點數、股利列數", async function () {
+  for (const code of Object.keys(NEW11)) {
+    const [name, divs] = NEW11[code];
     const p = loadPage({ search: "?code=" + code });
     await p.flush();
     assert.strictEqual(p.els["stock-title"].textContent, code + " " + name, code + " 標題");

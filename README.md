@@ -57,7 +57,7 @@ node --test tests/*.test.js     # 不要用 `node --test tests/`，本機 node 2
 
 工具頁 `/stock-analysis/` 上的查股＋個人關注清單（規格與實測依據在 `SPEC.md` 第 15 節）：
 
-- **搜尋範圍＝库里已有的個股**（2026-12-02 定案）：清單檔 `data/stock-list.json`（現 14 檔）。**新增個股資料夾的同一個 commit 要在這份 JSON 加一行**（Pages 沒有 build 步驟，手動維護）。比對規則：代碼前綴或中文名含子串。
+- **搜尋範圍＝库里已有的個股**（2026-12-02 定案）：清單檔 `data/stock-list.json`（現 15 檔）。**新增個股資料夾的同一個 commit 要在這份 JSON 加一行**（Pages 沒有 build 步驟，手動維護）。比對規則：代碼前綴或中文名含子串。
 - **清單存 Supabase**：`public.watchlist`（`user_id`＋`code`＋`added_at`，primary key `(user_id, code)`），RLS 三條 policy 只讓本人讀寫自己的列。建表 SQL 在 `sql/watchlist.sql`（冪等），分工照舊：**助手寫 SQL、使用者在 dashboard 的 SQL Editor 貼著跑**。
 - **登入門檻**：搜尋公開；Add／Remove／看自己的清單要登入（未登入按 Add 跳 `/account/?tab=signin&next=…`）。
 - 清單以**代碼**為準，名稱顯示時才對 `stock-list.json`。
@@ -72,6 +72,9 @@ data/
   1101_台泥/
     price.csv        日期,收盤價                        6,692 列（2000-01-04 ～ 2026-12-03）
     dividend.csv     日期,現金股利,股票股利               25 列（2000-07-21 ～ 2026-07-01）
+  1301_台塑/
+    price.csv        日期,收盤價                        6,693 列（2000-01-04 ～ 2026-12-04）
+    dividend.csv     日期,現金股利,股票股利               28 列（2000-06-05 ～ 2026-06-30）
   2002_中鋼/
     price.csv        日期,收盤價                        6,691 列（2000-01-04 ～ 2026-12-02）
     dividend.csv     日期,現金股利,股票股利               27 列（2000-06-22 ～ 2026-07-24）
@@ -116,7 +119,7 @@ data/
 - **每日顆粒度、只存收盤一欄**（2026-12-01 定案，理由是歷史股價趨勢圖要在網頁上畫）。
 - **CSV 裡不寫 `來源`／`取得日期`**（2026-12-01 定案）：整檔同一來源，逐列重複要多付 2.7 倍 raw 換不到東西。溯源看 git 的 commit 時間與 diff，來源記在本檔與 SPEC 7.1。
 - 一檔的**實際傳輸量**：`price.csv` **115 KB**、`dividend.csv` 798 B。**Pages 不壓縮 `text/csv`**（實測 `content-encoding` 為空），所以 gzip 數字在這裡不代表落量；同內容副檔名改 `.txt` 就會走 brotli，降到 **25.1 KB**（要拍：`.csv` 還是 `.txt`，見 SPEC 7.1）。对比組：整站 HTML＋CSS＋JS 壓縮後共 13.9 KB。
-- 2330 那兩檔是 2026-12-01 從 Yahoo `chart/2330.TW?period1=0&interval=1d` 實抓的（要帶 `User-Agent`）；2454、2002 兩檔 2026-12-02 同一套端點實抓（`period2` 現在要明示，`period1=0` 單用會 400）；其餘十檔（1101／2301／2303／2317／2332／2383／2408／2880／2882／3711）2026-12-04 同一套端點實抓，代碼是經 Yahoo 搜尋 meta 逐檔核對的（過程與兩條 Yahoo 端行為變化見 SPEC 7.1）。财務表 `financial.csv` 暫緩。
+- 2330 那兩檔是 2026-12-01 從 Yahoo `chart/2330.TW?period1=0&interval=1d` 實抓的（要帶 `User-Agent`）；2454、2002 兩檔 2026-12-02 同一套端點實抓（`period2` 現在要明示，`period1=0` 單用會 400）；其餘十一檔（1101／1301／2301／2303／2317／2332／2383／2408／2880／2882／3711）2026-12-04 同一套端點實抓（1301 是十檔驗收後同批補上），代碼是經 Yahoo 搜尋 meta 逐檔核對的（過程與兩條 Yahoo 端行為變化見 SPEC 7.1）。财務表 `financial.csv` 暫緩。
 - **掛未決兩條**：`price.csv` 那一欄要**未調整**還是**調整後**收盤（2330 在 2004～2026 有 45 次除息，未調整會看到 45 個跳水點）；`splits.csv`（分割／增資）Yahoo 對 2330 給 **0 筆**，得另找源。
 
 ### 之後（不是缺陷，是範圍外）
@@ -124,5 +127,5 @@ data/
 - 探測帳號 `probe+…@example.com` 數筆還留在 `auth.users`，要在 dashboard 的 Users 頁刪。
 - 用戶自己不能刪自己（v1 沒有這個指令）。
 - Supabase 裡那張 `profile` 表（顯示名稱）已經沒有程式在用；要清它在 dashboard 跑 `drop table public.profile;`。
-- 股價資料那條線 2026-12-01 開工（現 14 檔各兩檔，台泥＝1101 經使用者裁決定名，SPEC 7.1）；其餘個檔、財物表、U1～U3 的畫面都還沒動。
+- 股價資料那條線 2026-12-01 開工（現 15 檔各兩檔，台泥＝1101 經使用者裁決定名、1301＝台塑本業，SPEC 7.1）；其餘個檔、財物表、U1～U3 的畫面都還沒動。
 - `public.watchlist` 表要使用者在 dashboard 跑 `sql/watchlist.sql` 才存在；跑之前清單那區對登入用戶會顯示 HTTP 404 錯誤訊息。

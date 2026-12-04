@@ -95,6 +95,16 @@ data/
 - **Yahoo 回應結構再變（2026-12-04 實測）**：`timestamp` 從 `indicators.quote[0].timestamp` 移到 `result` **頂層**；`events.dividends` 的值裡 `date` 變成 **epoch**（先前是日期字串），除息日取 `UTC(date)`。解析管線對已落地的 2330 全量核過：**除息 45/45 筆日期＋金額一致、價格前 6,690 列 0 diff**，十檔全走同一支代碼產出。
 - `data/stock-list.json` 同 commit 加十行（現 14 筆）。`tests/stock-page-dom.test.js` 的 `NAMES` 表 14 檔、新增一支十檔巡檢測試（標題＋預設視窗點數＋股利列數）。
 
+**加一檔個股（2026-12-04，使用者驗收十檔後要求「把 1301 台塑也加進去」）**：
+
+| 檔 | 列數 | 範圍 | 除息事件 | 除息範圍 |
+|---|---|---|---|---|
+| `data/1301_台塑/price.csv` | **6,693** | 2000-01-04 ～ 2026-12-04 | **28** | 2000-06-05 ～ 2026-06-30 |
+
+- 同一套端點與解析管線（管線已對 2330 全量核過、十檔巡檢通過後才產出這檔）；`1301.TW` 經 Yahoo 搜尋 meta 核對＝`Formosa Plastics Corporation`（台塑本業——上節 1101 改名「台泥」解消撞名後補上的就是這檔，首行 2000-01-04 為共享覆蓋下限、非掛牌日）。
+- price 6 筆 `close` 缺值照丟；末行 2026-12-04 為當天盤中列（同 2880，末行慣例照「資料品質五條」第 3 條）。`dividend.csv` 一列＝一次除息事件、現金股利 round 兩位、股票股利欄全空。
+- `data/stock-list.json` 加一行（現 15 筆）。`tests/stock-page-dom.test.js` 的 `NAMES` 表 15 檔、巡檢測試擴成十一檔（1301 股利 28 筆）。
+
 **Pages 不壓縮 `.csv`（2026-12-01 實測，這條推翻了上表 gzip 數字的可用性和 2026-11-30 那筆容量估算的單位）**：同一份 `price.csv` 內容，Cloudflare Pages 的實際傳輸量是——
 
 | 檔名 | content-type | content-encoding | 實傳輸 |
