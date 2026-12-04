@@ -21,7 +21,7 @@ const PAGE = "stock-analysis/stock/index.html";
 // 與 data/stock-list.json 同步（2026-12-02 加 2002 中鋼、2454 聯發科；2026-12-04 加十檔）
 const NAMES = {
   "1101": "台泥", "2002": "中鋼", "2301": "光寶", "2303": "聯電", "2317": "鴻海",
-  "2330": "臺積電", "2332": "大聯大", "2383": "精英", "2408": "南亞", "2454": "聯發科",
+  "2330": "台積電", "2332": "大聯大", "2383": "精英", "2408": "南亞", "2454": "聯發科",
   "2880": "華南金", "2882": "國泰金", "3711": "日月光", "5534": "長虹"
 };
 
@@ -191,7 +191,7 @@ test("詳情頁結構：返回鈕指回工具頁、有圖表區與 Reset 鈕、�
 test("?code=2330：代碼＋中文名", async function () {
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
-  assert.strictEqual(p.els["stock-title"].textContent, "2330 臺積電");
+  assert.strictEqual(p.els["stock-title"].textContent, "2330 台積電");
   assert.strictEqual(p.els["stock-note"].textContent, "");
 });
 

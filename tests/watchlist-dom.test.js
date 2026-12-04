@@ -168,17 +168,18 @@ test("搜尋比對規則：代碼前綴、名稱子串、無匹配、空輸入",
   const p = loadPage({});
   await p.flush();
   // 預期數照真清單檔實算（2026-12-04 庫 4 檔→14 檔後，寫死的 1 不再成立）；
-  // 規則與 js/watchlist.js 一致：代碼前綴 or 名稱含子串
+  // 規則與 js/watchlist.js 一致：代碼前綴 or 名稱含子串，台／臺 先正規化 臺→台
   const list = JSON.parse(fs.readFileSync(path.join(REPO, "data/stock-list.json"), "utf-8"));
+  const normZh = function (s) { return s.toLowerCase().replace(/臺/g, "台"); };
   const expectMatches = function (q) {
     return list.filter(function (s) {
-      return s.code.toLowerCase().indexOf(q.toLowerCase()) === 0 || s.name.toLowerCase().indexOf(q.toLowerCase()) >= 0;
+      return normZh(s.code).indexOf(normZh(q)) === 0 || normZh(s.name).indexOf(normZh(q)) >= 0;
     }).length;
   };
 
   typeQuery(p, "2330");
   assert.strictEqual(resultRows(p).length, expectMatches("2330"));
-  assert.match(rowText(resultRows(p)[0]), /2330 臺積電/);
+  assert.match(rowText(resultRows(p)[0]), /2330 台積電/);
   assert.ok(rowButton(resultRows(p)[0], "Add"), "未加入時是 Add 鈕");
   assert.strictEqual(resultRows(p)[0].children[0].href, "/stock-analysis/stock/?code=2330", "名稱連結到個股詳情頁");
 
@@ -190,15 +191,23 @@ test("搜尋比對規則：代碼前綴、名稱子串、無匹配、空輸入",
   assert.strictEqual(resultRows(p).length, expectMatches("5534"));
   assert.match(rowText(resultRows(p)[0]), /5534 長虹/);
 
-  typeQuery(p, "臺"); // 名稱子串（含「臺」的字）
-  assert.strictEqual(resultRows(p).length, expectMatches("臺"));
-  assert.ok(resultRows(p).length >= 1, "至少臺積電");
+  typeQuery(p, "台"); // 名稱子串（正規化後含「台」的字）
+  assert.strictEqual(resultRows(p).length, expectMatches("台"));
+  assert.ok(resultRows(p).length >= 1, "至少台積電");
   typeQuery(p, "電");
   assert.strictEqual(resultRows(p).length, expectMatches("電"));
   assert.ok(resultRows(p).length >= 1, "至少聯電");
   typeQuery(p, "長");
   assert.strictEqual(resultRows(p).length, expectMatches("長"));
   assert.ok(resultRows(p).length >= 1, "至少長虹");
+
+  // 2026-12-04 裁決：台／臺 互相通用——打「臺」也能搜到「台」字的名稱
+  typeQuery(p, "臺");
+  assert.strictEqual(resultRows(p).length, expectMatches("臺"));
+  assert.strictEqual(resultRows(p).length, expectMatches("台"), "臺 與 台 命中同一組");
+  typeQuery(p, "臺積電");
+  assert.strictEqual(resultRows(p).length, expectMatches("臺積電"));
+  assert.match(rowText(resultRows(p)[0]), /2330 台積電/, "輸入「臺積電」命中顯示名「台積電」");
 
   typeQuery(p, "9999"); // 無匹配
   assert.strictEqual(resultRows(p).length, 1);
@@ -227,7 +236,7 @@ test("已登入（session 有 user_id）：拉清單、清單列顯示代碼＋�
 
   const rows = watchlistRows(p);
   assert.strictEqual(rows.length, 1);
-  assert.match(rowText(rows[0]), /2330 臺積電/);
+  assert.match(rowText(rows[0]), /2330 台積電/);
   assert.strictEqual(rows[0].children.length, 2, "清單列只有名稱＋Remove（added 時間不顯示，2026-12-02 裁決）");
   assert.strictEqual(rows[0].children[0].href, "/stock-analysis/stock/?code=2330", "清單名稱也要連結到個股詳情頁");
   const removeBtn = rowButton(rows[0], "Remove");

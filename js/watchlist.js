@@ -62,10 +62,12 @@
 
   // ---- 搜尋 ----
   // 比對規則（SPEC 15.2）：代碼前綴 或 中文名含子串，大小寫不敏感
+  // 2026-12-04（使用者裁決）：台／臺 互相通用——比對前兩邊都正規化 臺→台
+  function normZh(s) { return s.toLowerCase().replace(/臺/g, "台"); }
   function matches(query, s) {
-    const q = query.trim().toLowerCase();
+    const q = normZh(query.trim());
     if (!q) return false;
-    return s.code.toLowerCase().indexOf(q) === 0 || s.name.toLowerCase().indexOf(q) >= 0;
+    return normZh(s.code).indexOf(q) === 0 || normZh(s.name).indexOf(q) >= 0;
   }
 
   function el(tag, className, text) {
