@@ -321,6 +321,7 @@ test("已登入（session 有 user_id）：拉清單，默認（非編輯）清�
   assert.match(rows[0].children[1].className, /wl-last/);
   assert.strictEqual(rows[0].children[1].textContent, fmtPrice(last.close), "最新價＝price.csv 末列收盤");
   assert.strictEqual(rows[0].children[1].className, "wl-last" + dir, "價帶漲跌色 class（照真檔算）");
+  assert.strictEqual(rows[0].children[1].href, "/stock-analysis/stock/?code=2330", "最新價也是連結到個股詳情頁（15.23）");
   assert.match(rows[0].children[2].className, /wl-date/);
   assert.strictEqual(rows[0].children[2].textContent, last.date, "日期＝price.csv 末列日期");
   assert.strictEqual(rows[0].children[2].className, "wl-date" + dir, "日期跟價同色");

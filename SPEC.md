@@ -1016,4 +1016,16 @@ alter table public.watchlist enable row level security;
 
 **測試**：全 **80 條過**。2026-12-04 他驗過：「可以了」。
 
+### 15.23 2026-12-04：清單最新價也是連結到個股頁
+
+使用者原話：「**我希望點擊my watchlist的名字和股價都可以跳轉到圖表那一頁**」。
+
+- 檢視模式每列的**最新價**（`.wl-last`）從純 span 改成 `<a href="/stock-analysis/stock/?code=...">`（跟名稱同連結）；**日期維持純文字**（他只點名名字與股價）。
+- 漲跌色 class（`wl-up`／`wl-down`）與 `margin-left:auto` 靠右照舊；CSS 加 `a.wl-last { color: inherit; text-decoration: none; }` 讓連結外觀跟純文字一樣（名稱那條 `a.stock-name` 同款手法）。
+- 編輯模式不顯示價，不受影響。
+
+**檔案**：`js/watchlist.js`（價 span→`a`＋href）、`css/styles.css`（連結外觀）、`tests/watchlist-dom.test.js`（價的 href 斷言）。
+
+**測試**：全 **80 條過**。
+
 

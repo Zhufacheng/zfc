@@ -159,7 +159,10 @@
         if (l) {
           const dir = (typeof l.prev === "number") ?
             (l.close > l.prev ? " wl-up" : l.close < l.prev ? " wl-down" : "") : "";
-          li.appendChild(el("span", "wl-last" + dir, fmtPrice(l.close)));
+          // 15.23：最新價也是連結到個股詳情頁（同名稱）；日期維持純文字
+          const priceLink = el("a", "wl-last" + dir, fmtPrice(l.close));
+          priceLink.href = stockUrl(r.code);
+          li.appendChild(priceLink);
           li.appendChild(el("span", "wl-date" + dir, l.date));
         }
       }
