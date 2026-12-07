@@ -210,7 +210,7 @@ function latestOf(code) {
   if (lines.length >= 2) out.prev = Number(lines[lines.length - 2].split(",")[1]); // 15.21 漲跌色
   return out;
 }
-function fmtPrice(p) { return p.toLocaleString("en-US", { maximumFractionDigits: 1 }); }
+function fmtPrice(p) { return p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
 test("工具頁結構：搜尋框＋結果列＋清單區，仍沒有 <form>", function () {
   const p = loadPage({});
@@ -429,7 +429,7 @@ test("15.21 平盤＝黑：收盤＝前一日 → span 沒有 wl-up／wl-down（
   await p.flush();
   const row = watchlistRows(p)[0];
   assert.strictEqual(row.children[1].className, "wl-last", "平盤沒有漲跌 class");
-  assert.strictEqual(row.children[1].textContent, "100");
+  assert.strictEqual(row.children[1].textContent, fmtPrice(100), "平盤價＝100.00（固定兩位小數）");
   assert.strictEqual(row.children[1].children[0].textContent, "(0.00)", "平盤漲跌額 0.00");
   assert.strictEqual(row.children[2].className, "wl-pct", "漲跌幅同樣沒有漲跌 class");
   assert.strictEqual(row.children[2].textContent, "0.00%");

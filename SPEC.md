@@ -1134,4 +1134,17 @@ alter table public.watchlist enable row level security;
 
 **測試**：全 **81 條過**（CSS 對 node --test 透明，渲染以他瀏覽器驗收為準）。
 
+### 15.28 2026-12-07：價格顯示固定兩位小數
+
+使用者原話：「**你的價格精度有些不對，你都只有精確到一位小數，但是有些股票是精確到2位小數的。**」
+
+- **根因**：`fmtPrice` 用 `maximumFractionDigits: 1`，ETF 如 0050（真實收盤 91.65）被顯示成 `91.7`。存檔層其實是 2 位小數（`scripts/update-data.py` 寫 `%.2f`、`price.csv` 每列如 `2026-12-07,91.65`），是**顯示層**把第 2 位小數吃掉了。
+- **修法**：`js/stock.js` 與 `js/watchlist.js` 兩支 `fmtPrice` 都改 `{ minimumFractionDigits: 2, maximumFractionDigits: 2 }`（固定兩位小數，跟存檔精度一致）。影響的顯示點：**個股頁**＝準星讀數、圖上 High/Low 點價、圖上方 High/Low 文字；**清單頁**＝最新價。個股會帶尾零（`2,140.00`）、ETF 顯現真實 2 位（`91.65`）；`latest.json` 的 `prev`（如 0050 的 96.40）不再顯示成 `96.4`。
+- **Y 軸格線標籤不改**：那是比例尺不是真實價，維持 `p>=100 ? Math.round(p) : p.toFixed(1)` 慣例。
+- **測試鏡像同步**：兩支測試檔各有一份 `fmtPrice`（用它斷言 DOM 輸出）一併改 2 位；平盤專測硬編碼的 `"100"` 改成 `fmtPrice(100)`（＝`100.00`）。
+
+**檔案**：`js/stock.js`、`js/watchlist.js`、`tests/stock-page-dom.test.js`、`tests/watchlist-dom.test.js`。
+
+**測試**：全 **85 條過**。
+
 

@@ -170,7 +170,8 @@
     const d = new Date(t);
     return d.getUTCFullYear() + "-" + p2(d.getUTCMonth() + 1) + "-" + p2(d.getUTCDate());
   }
-  function fmtPrice(p) { return p.toLocaleString("en-US", { maximumFractionDigits: 1 }); }
+  // 15.26：固定兩位小數（個股尾零、ETF 如 0050 的 91.65 才顯現；跟 price.csv 存檔精度一致）
+  function fmtPrice(p) { return p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
   // 找時間上最接近的一個點（pts 依 t 排序，二分）
   function nearest(t) {

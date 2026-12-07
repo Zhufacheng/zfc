@@ -440,7 +440,7 @@ function isoDate(t) {
   const d = new Date(t);
   return d.getUTCFullYear() + "-" + p2(d.getUTCMonth() + 1) + "-" + p2(d.getUTCDate());
 }
-function fmtPrice(p) { return p.toLocaleString("en-US", { maximumFractionDigits: 1 }); }
+function fmtPrice(p) { return p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function firstLastT(code) {
   const file = path.join(REPO, "data", code + "_" + NAMES[code], "price.csv");
   const lines = fs.readFileSync(file, "utf-8").trim().split("\n");

@@ -79,8 +79,8 @@
     return e;
   }
 
-  // 15.20：價的格式跟個股頁圖表一致（千分位、最多一位小數）
-  function fmtPrice(p) { return p.toLocaleString("en-US", { maximumFractionDigits: 1 }); }
+  // 15.26：價的格式跟個股頁圖表一致（千分位、固定兩位小數；個股尾零、ETF 如 0050 的 91.65 才顯現）
+  function fmtPrice(p) { return p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
   // 15.24：漲跌額／漲跌幅的帶號格式（漲＝＋、跌＝－、平盤不帶號），固定兩位小數
   function fmtSigned(v, suffix) {
