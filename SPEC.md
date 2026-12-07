@@ -1147,4 +1147,21 @@ alter table public.watchlist enable row level security;
 
 **測試**：全 **85 條過**。
 
+### 15.29 2026-12-07：加大盤（TAIEX 加權指數，來源 TWSE、近 5 年）
+
+使用者原話：「**有沒有大盤資料**」。選定：大盤用 **TAIEX 加權指數本尊**（非市場 ETF）、來源 **TWSE 證交所**、歷史範圍 **近 5 年**。
+
+- **為何不用 Yahoo**：Yahoo 沒有 TAIEX（`^TWSE` 各參數形式皆 404），台股 ETF 覆蓋也不完整（00001/0054 404、0056/006204 才有）→ 大盤只能走 TWSE。
+- **來源端點**：`https://www.twse.com.tw/zh/exchangeReport/MI_INDEX?type=ALL&date=YYYYMMDD`（**逐日**，非區間）。TAIEX 在**第 0 張表**「價格指數」→ 行「發行量加權股價指數」→「收盤指數」。
+- **提速關鍵**：完整 `type=ALL` 回應 **5.7MB**（結尾 table[8]「每日收盤行情(全部)」有 42,515 列）→ 拉全檔單筆 23.5s。但 TAIEX 在開頭 → 只 `curl -s … | head -c 100000` 下載前 100KB（SIGPIPE 中斷）＋ regex `發行量加權股價指數","([\d,]+…)` 抽 TAIEX，單筆降到 **~1.2s**。
+- **WAF 安全**：TWSE 有波狀節流，高併發／累積量大會全站 428 鎖（memory：全量掃描實測）。本方案 plain UA `curl`（chrome UA 的 TLS 指紋會被擋）、逐日 **1.3s** 延遲、每 150 筆額外冷卻 45s、單日被擋退避 60s 重試 3 次、假日（無 TAIEX 行）→ 跳過。~1300 筆（5 年）遠低於會鎖的量。
+- **資料層**：`data/TAIEX_加權指數/price.csv`（`日期,收盤價`，值＝收盤指數；**沒有 dividend.csv**——指數不分紅）。`stock-list.json` 加 `{ "code": "TAIEX", "name": "加權指數" }`（code 用字串 `TAIEX`，非 4 位數）、`latest.json` 加 TAIEX 筆。
+- **每日更新**：`update-data.py` 的 TAIEX 分支只回看 **14 天**（upsert、idempotent），個股照舊走 Yahoo 全量重抓。`--taiex-only --taiex-lookback-days N` 供一次性 bootstrap（本次 5 年＝1830 天）。
+- **可斷點續抓**：bootstrap 每 50 筆寫檔 checkpoint、已抓日期跳過——中斷重跑不重抓、不全丟。
+- **顯示層不改**：個股頁／清單頁通用（照 code 讀 price.csv＋latest.json），TAIEX 照畫折線、標題「TAIEX 加權指數」；無 dividend.csv → 股利區顯示 `No dividend data`（`loadDividends` 的 404 catch 路徑）。
+
+**檔案**：`scripts/update-data.py`（TAIEX 抓取＋upsert＋`--taiex-only`／`--taiex-lookback-days` flags）、`data/stock-list.json`、`data/latest.json`、`data/TAIEX_加權指數/price.csv`、`tests/stock-page-dom.test.js`（NAMES 加 TAIEX＋一筆測試）。
+
+**測試**：全 **86 條過**（加 TAIEX 一筆：標題、預設視窗點數、無股利檔）。
+
 

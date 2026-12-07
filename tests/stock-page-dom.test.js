@@ -28,7 +28,8 @@ const NAMES = {
   "2344": "華邦電", "2345": "智邦", "2379": "瑞昱", "2383": "台光電", "2408": "南亞",
   "2449": "京元電子", "2454": "聯發科", "2603": "長榮", "2610": "華航", "2617": "台航",
   "2880": "華南金", "2881": "富邦金", "2882": "國泰金", "2884": "玉山金", "2885": "元大金",
-  "2892": "第一金", "3034": "聯詠", "3037": "欣興", "3711": "日月光", "5534": "長虹"
+  "2892": "第一金", "3034": "聯詠", "3037": "欣興", "3711": "日月光", "5534": "長虹",
+  "TAIEX": "加權指數"
 };
 
 function readScript(rel) { return fs.readFileSync(path.join(REPO, rel), "utf-8"); }
@@ -362,6 +363,20 @@ test("2026-12-07 加 0050 元大PSE50：代碼＋中文名、預設視窗點數�
     assert.strictEqual(countPoints(p), inView, code + " 預設視窗點數");
     assert.strictEqual(dividendRows(code), divs, code + " 股利列數");
   }
+});
+
+// 2026-12-07 加大盤：TAIEX 加權指數（來源 TWSE 逐日收盤指數，非 Yahoo、非 ETF；
+// 跟個股同走 stock-list.json 查名＋price.csv，但**沒有 dividend.csv** → 股利區 No dividend data）
+test("?code=TAIEX：加權指數（大盤，TWSE）、預設視窗點數、無股利檔", async function () {
+  const p = loadPage({ search: "?code=TAIEX" });
+  await p.flush();
+  assert.strictEqual(p.els["stock-title"].textContent, "TAIEX 加權指數");
+  const { pts } = firstLastT("TAIEX");
+  const { a: a0, b: b0 } = initView("TAIEX");
+  const DAY = 86400000;
+  const inView = pts.filter(function (pt) { return pt.t >= a0 - DAY && pt.t <= b0 + DAY; }).length;
+  assert.strictEqual(countPoints(p), inView, "預設視窗點數");
+  assert.match(p.els["dividend-note"].textContent, /No dividend data/, "無股利檔 → 股利區說明");
 });
 
 test("滾輪縮放：Reset 回全範圍後縮放進（點數變少）、同錨點放大回全範圍", async function () {
