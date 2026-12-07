@@ -18,12 +18,15 @@ const vm = require("node:vm");
 const REPO = path.resolve(__dirname, "..");
 const PAGE = "stock-analysis/stock/index.html";
 
-// 與 data/stock-list.json 同步（2026-12-02 加 2002 中鋼、2454 聯發科；2026-12-04 加十檔＋1301 台塑＋2308／2603／2610／1326 四檔＋2881／2884 兩檔）
+// 與 data/stock-list.json 同步（2026-12-02 加 2002 中鋼、2454 聯發科；2026-12-04 加十檔＋1301 台塑＋2308／2603／2610／1326 四檔＋2881／2884 兩檔；2026-12-07 加十二檔：1201／1304／1722／1802／2344／2345／2379／2617／2885／2892／3034／3037）
 const NAMES = {
-  "1101": "台泥", "1301": "台塑", "1326": "台化", "2002": "中鋼", "2301": "光寶",
-  "2303": "聯電", "2308": "台達電", "2317": "鴻海", "2330": "台積電", "2332": "大聯大",
-  "2383": "台光電", "2408": "南亞", "2454": "聯發科", "2603": "長榮", "2610": "華航",
-  "2880": "華南金", "2881": "富邦金", "2882": "國泰金", "2884": "玉山金", "3711": "日月光", "5534": "長虹"
+  "1101": "台泥", "1201": "味全", "1301": "台塑", "1304": "台聚", "1326": "台化",
+  "1722": "台肥", "1802": "台玻", "2002": "中鋼", "2301": "光寶", "2303": "聯電",
+  "2308": "台達電", "2317": "鴻海", "2330": "台積電", "2332": "大聯大", "2344": "華邦電",
+  "2345": "智邦", "2379": "瑞昱", "2383": "台光電", "2408": "南亞", "2454": "聯發科",
+  "2603": "長榮", "2610": "華航", "2617": "台航", "2880": "華南金", "2881": "富邦金",
+  "2882": "國泰金", "2884": "玉山金", "2885": "元大金", "2892": "第一金", "3034": "聯詠",
+  "3037": "欣興", "3711": "日月光", "5534": "長虹"
 };
 
 function readScript(rel) { return fs.readFileSync(path.join(REPO, rel), "utf-8"); }
@@ -266,6 +269,29 @@ const NEW17 = {
 test("2026-12-04 十七檔：代碼＋中文名、預設視窗點數、股利列數", async function () {
   for (const code of Object.keys(NEW17)) {
     const [name, divs] = NEW17[code];
+    const p = loadPage({ search: "?code=" + code });
+    await p.flush();
+    assert.strictEqual(p.els["stock-title"].textContent, code + " " + name, code + " 標題");
+    const { pts } = firstLastT(code);
+    const { a: a0, b: b0 } = initView(code);
+    const DAY = 86400000;
+    const inView = pts.filter(function (pt) { return pt.t >= a0 - DAY && pt.t <= b0 + DAY; }).length;
+    assert.strictEqual(countPoints(p), inView, code + " 預設視窗點數");
+    assert.strictEqual(dividendRows(code), divs, code + " 股利列數");
+  }
+});
+
+// 2026-12-07 新增十二檔個股（味全／台聚／台肥／台玻／華邦電／智邦／瑞昱／台航／元大金／第一金／聯詠／欣興）：
+// 代碼經 TWSE（證交所）STOCK_DAY 中文名逐檔核對後才抓（本輪主事件：助手記憶代碼多錯，改以證交所中文名為準），同走 stock-list.json 查名＋兩支 fetch
+const NEW12 = {
+  "1201": ["味全", 13], "1304": ["台聚", 23], "1722": ["台肥", 26],
+  "1802": ["台玻", 19], "2344": ["華邦電", 12], "2345": ["智邦", 20],
+  "2379": ["瑞昱", 27], "2617": ["台航", 25], "2885": ["元大金", 21],
+  "2892": ["第一金", 22], "3034": ["聯詠", 25], "3037": ["欣興", 26]
+};
+test("2026-12-07 十二檔：代碼＋中文名、預設視窗點數、股利列數", async function () {
+  for (const code of Object.keys(NEW12)) {
+    const [name, divs] = NEW12[code];
     const p = loadPage({ search: "?code=" + code });
     await p.flush();
     assert.strictEqual(p.els["stock-title"].textContent, code + " " + name, code + " 標題");
