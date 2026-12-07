@@ -18,8 +18,9 @@ const vm = require("node:vm");
 const REPO = path.resolve(__dirname, "..");
 const PAGE = "stock-analysis/stock/index.html";
 
-// 與 data/stock-list.json 同步（2026-12-02 加 2002 中鋼、2454 聯發科；2026-12-04 加十檔＋1301 台塑＋2308／2603／2610／1326 四檔＋2881／2884 兩檔；2026-12-07 加十二檔：1201／1304／1722／1802／2344／2345／2379／2617／2885／2892／3034／3037；同日補兩檔：1231 聯華食科、2449 京元電子；同日加 2103 台橡（使用者點名代碼、TWSE 核實））
+// 與 data/stock-list.json 同步（2026-12-02 加 2002 中鋼、2454 聯發科；2026-12-04 加十檔＋1301 台塑＋2308／2603／2610／1326 四檔＋2881／2884 兩檔；2026-12-07 加十二檔：1201／1304／1722／1802／2344／2345／2379／2617／2885／2892／3034／3037；同日補兩檔：1231 聯華食科、2449 京元電子；同日加 2103 台橡（使用者點名代碼、TWSE 核實）；同日加 0050 元大PSE50（ETF，庫內第一檔非個股））
 const NAMES = {
+  "0050": "元大PSE50",
   "1101": "台泥", "1201": "味全", "1231": "聯華食科", "1301": "台塑", "1304": "台聚",
   "1326": "台化", "1722": "台肥", "1802": "台玻", "2002": "中鋼", "2103": "台橡",
   "2301": "光寶", "2303": "聯電", "2308": "台達電", "2317": "鴻海", "2330": "台積電",
@@ -332,6 +333,25 @@ const NEW3 = {
 test("2026-12-07 加 2103 台橡：代碼＋中文名、預設視窗點數、股利列數", async function () {
   for (const code of Object.keys(NEW3)) {
     const [name, divs] = NEW3[code];
+    const p = loadPage({ search: "?code=" + code });
+    await p.flush();
+    assert.strictEqual(p.els["stock-title"].textContent, code + " " + name, code + " 標題");
+    const { pts } = firstLastT(code);
+    const { a: a0, b: b0 } = initView(code);
+    const DAY = 86400000;
+    const inView = pts.filter(function (pt) { return pt.t >= a0 - DAY && pt.t <= b0 + DAY; }).length;
+    assert.strictEqual(countPoints(p), inView, code + " 預設視窗點數");
+    assert.strictEqual(dividendRows(code), divs, code + " 股利列數");
+  }
+});
+
+// 2026-12-07 加 0050 元大PSE50（使用者點名代碼 0050；ETF，庫內第一檔非個股；chart meta longName「Yuanta/P-shares Taiwan Top 50 ETF」核對）
+const NEW4 = {
+  "0050": ["元大PSE50", 25]
+};
+test("2026-12-07 加 0050 元大PSE50：代碼＋中文名、預設視窗點數、股利列數", async function () {
+  for (const code of Object.keys(NEW4)) {
+    const [name, divs] = NEW4[code];
     const p = loadPage({ search: "?code=" + code });
     await p.flush();
     assert.strictEqual(p.els["stock-title"].textContent, code + " " + name, code + " 標題");
