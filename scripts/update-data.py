@@ -30,7 +30,7 @@ CONFIG = {
     "twse_request_delay": 1.3,                    # 逐日請求間隔（秒）
     "twse_cooldown_every": 150,                   # 每 N 筆額外冷卻
     "twse_cooldown_seconds": 45,                  # 額外冷卻（秒）
-    "twse_retries": 3,                            # 單日被擋重試次數
+    "twse_retries": 8,                            # 單日被擋重試次數（2026-12-08 由 3 調高：WAF 波狀窗口一次擋數分鐘，3 次會整輪 abort）
     "twse_retry_backoff": 60,                     # 被擋退避（秒）
 }
 
