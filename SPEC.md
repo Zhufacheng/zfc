@@ -1164,4 +1164,40 @@ alter table public.watchlist enable row level security;
 
 **測試**：全 **86 條過**（加 TAIEX 一筆：標題、預設視窗點數、無股利檔）。
 
+### 15.30 2026-12-08：更新腳本縮水防呆（來源少給一天，不再無聲刪歷史）
+
+起因：2026-12-08 檢查 zfc 發現 **bot 那班更新把 2026-12-07 那列從 36 檔 `price.csv` 蓋掉了**。助手提三條下一步（1 本地快進／2 補 12-07／3 縮水防呆），使用者點「**1 3**」→ 做 1 與 3，**2 掛著未做**。
+
+**事證（全部實測）**
+
+- Actions `Update stock data`（schedule 觸發）`2026-12-07T20:41:25Z` 開跑、`20:43:25Z` success → commit `fe0b2cf「自動更新收盤與股利（台北 2026-12-08）」`＝**台北 12-08 04:41**，比排定 `5 7 * * 1-5`（UTC 07:05＝台北 15:05）**晚 13.5 小時**（GitHub 對靜音 repo 的排程延遲，同 12-04／12-05 那兩班）。
+- 逐檔數 `origin/main` 的 38 檔 `price.csv` 最後一列：**36 檔止於 2026-12-04**、2 檔有 12-07（`0050`、`TAIEX`）。`2330` 的 diff 是純刪除 `-2026-12-07,2140.00`、**沒有新增 12-08 列**。
+- `data/latest.json` 同步倒退：36 筆 `date=2026-12-04`、2 筆 `date=2026-12-07`（0050、TAIEX）→ 清單頁 36 檔顯示 12-04 的價。
+- 12-07 中午手跑存進去的收盤在 git 歷史 `93fdc42` 裡，**沒真的丟**。
+- 同日晚間（台北 12-08 09:0x）實查 Yahoo：`2330.TW` 與 `0050.TW` 最後一列都是 `2026-12-07`（2330 = 2140.0、0050 = 91.65，與庫裡原值一致）→ 重跑就補得回來。
+
+**根因**：個股走 Yahoo `period1=0` 全量重抓，抓回什麼就 `open(..., "w")` **整檔覆蓋**（`scripts/update-data.py`）。抓取當下 Yahoo 對那 36 檔只給到 12-04，「少給一天」在覆蓋式寫入下等於**刪一列歷史**；`latest.json` 的 `date`／`prev` 也照抓回的行列算，job 照樣 success、commit 訊息照寫「台北 2026-12-08」→ 外表看是正常更新，倒退看不出來。
+
+**修法（`scripts/update-data.py`）**
+
+- `existing_price_count(pfile)`：數現檔的**資料列數**（不含表頭；無檔／讀不到 → 0＝新檔，不算縮水）。
+- 寫入前比列數：`len(price_rows) < old_n` 且未給 `--allow-shrink` → 印「縮水 5→3 列（最新只到 …）」、**該檔不寫入**、計入 `failures`、`continue`。
+- `failures` 非空 → 腳本照既有行為 `exit 1`，workflow 的 `git diff --quiet -- data/` 那關就不會 commit。
+- 手動出口：`--allow-shrink`（列數變少也照覆蓋）。
+- **TAIEX 不加防呆**：它走 TWSE 逐日 **upsert**（讀現檔 → merge → 寫回），結構上列數只增不減。
+
+**副作用**
+
+1. 縮水的檔**保留舊資料**（不會被來源的臨時缺日蓋掉），但該檔這輪也不更新。
+2. `failures` 非空 → **整批不 commit**，同輪其他檔抓到的新資料這輪一起不入庫（下一班排程自動補）。
+3. `latest.json` 在 `failures` 非空時完全不重寫（既有 fail-fast）→ 不會寫進半套摘要。
+4. 來源**合法**變少（例：手動砍過幾列、Yahoo 真的重算歷史）時，那檔會每輪都拒絕更新，要手動 `--allow-shrink` 覆蓋一次。
+5. 順帶收掉一個既有崩潰：`price_rows` 為空（來源回 0 列）時 `price_rows[-1]` 會擲 `IndexError`（無保護）→ 現在走縮水分支，乾淨 `exit 1`。
+
+**檔案**：`scripts/update-data.py`（`existing_price_count()`＋寫入前比對＋`--allow-shrink`）、`SPEC.md`。
+
+**測試**：JS 那 **86 條照過**（顯示層未動）。縮水防呆以 `importlib` 載入模組＋假 `fetch_price`／`fetch_dividend` 在 `/tmp` 合成 repo（清單 1 檔、現檔 5 列）驗五個 case，全過：縮水 5→3 預設 → `exit 1`、現檔維持 5 列、不寫 `latest.json`；縮水 5→3 ＋ `--allow-shrink` → `exit 0`、寫成 3 列；來源回空 `[]` → `exit 1`、現檔 5 列；正常 5→6 → `exit 0`、6 列；不縮水 5→5 → `exit 0`、5 列。
+
+**掛著**：#2（補回 12-07）未做——現在跑 `python3 scripts/update-data.py`＋push，或 Actions 頁 Run workflow 都補得回來；今天台北 15:05 那班（12-08 07:05 UTC）會把 12-08 收盤一起帶進來。
+
 

@@ -7,6 +7,9 @@
 #       data/<code>_<name>/price.csv 與 dividend.csv。任一檔失敗 → exit 1（不 commit）。
 #       全部成功再重寫 data/latest.json（每檔最新收盤＋日期，清單頁顯示用，SPEC 15.20）。
 #       無新數據＝檔無變動，由呼叫方照 git diff 決定要不要 commit。
+# 縮水防呆（SPEC 15.30）：全量重抓是整檔覆蓋，來源少給一天就會**無聲刪歷史**
+#       （2026-12-08 實測：36/38 檔的 2026-12-07 那列被蓋掉）。抓回列數 < 現檔列數
+#       → 該檔不寫入、計入 failures → 整批 exit 1、不 commit。手動出口 --allow-shrink。
 
 import json, os, re, sys, time, urllib.request, subprocess, datetime
 
@@ -68,6 +71,15 @@ def fetch_price(code):
             continue
         rows.append("%s,%.2f" % (iso(t), c))
     return rows, nulls
+
+
+def existing_price_count(pfile):
+    # 現檔的資料列數（不含表頭）。無檔／讀不到 → 0＝新檔，不算縮水。
+    try:
+        with open(pfile, encoding="utf-8") as f:
+            return max(0, len(f.read().strip().split("\n")) - 1)
+    except OSError:
+        return 0
 
 
 def fetch_dividend(code):
@@ -162,8 +174,10 @@ def main():
     # 選用 flags：
     #   --taiex-only              只更新 TAIEX（跳過個股）；初始補 5 年歷史用
     #   --taiex-lookback-days N   TAIEX 回看窗口（預設 CONFIG taiex_lookback_days＝14）
+    #   --allow-shrink            關掉縮水防呆，允許抓回的列數比現檔少（覆蓋式重寫，SPEC 15.30）
     args = sys.argv[1:]
     taiex_only = "--taiex-only" in args
+    allow_shrink = "--allow-shrink" in args
     lookback = CONFIG["taiex_lookback_days"]
     if "--taiex-lookback-days" in args:
         lookback = int(args[args.index("--taiex-lookback-days") + 1])
@@ -199,7 +213,16 @@ def main():
                 continue
 
             os.makedirs(folder, exist_ok=True)
-            with open(os.path.join(folder, "price.csv"), "w", encoding="utf-8") as f:
+            pfile = os.path.join(folder, "price.csv")
+            old_n = existing_price_count(pfile)
+            if len(price_rows) < old_n and not allow_shrink:
+                print("  %s %s: 縮水 %d→%d 列（最新只到 %s）→ 不寫入、整批不 commit"
+                      % (code, name, old_n, len(price_rows),
+                         price_rows[-1].split(",")[0] if price_rows else "無列"))
+                failures.append(code)
+                continue
+
+            with open(pfile, "w", encoding="utf-8") as f:
                 f.write("日期,收盤價\n" + "\n".join(price_rows) + "\n")
             with open(os.path.join(folder, "dividend.csv"), "w", encoding="utf-8") as f:
                 f.write("日期,現金股利,股票股利\n" + (("\n".join(div_rows) + "\n") if div_rows else ""))
