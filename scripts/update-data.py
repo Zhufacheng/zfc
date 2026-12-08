@@ -101,7 +101,11 @@ def fetch_dividend(code):
 # 端點：MI_INDEX?type=ALL&date=YYYYMMDD。完整回應 5.7MB（結尾有全站 42,515 支當日收盤），
 # 但 TAIEX 在**第 0 張表**「價格指數」→ 行「發行量加權股價指數」→ 收盤指數（在開頭）。
 # 所以只 `curl | head -c 100000` 下載前 100KB 就 stop（SIGPIPE），regex 抽 TAIEX，
-# 單筆 ~1.2s（不用拉 5.7MB、~10x 快）。JSON 有效但無該行＝假日 → None；非 JSON＝被 WAF 擋 → 退避重試。
+# 單筆 ~1.2s（不用拉 5.7MB、~10x 快）。四種回應要分開判：有指數行＝交易日收盤；
+# 有效 JSON＋「沒有符合條件的資料」＝休市 → None；**其餘（非 JSON 的 WAF 擋、以及有效
+# JSON 但來源拒答）一律退避重試**，當假日跳過會無聲漏日（2026-12-08 踩過）。
+# 指數行的**名字兩種**：多數日子是「發行量加權股價指數」，少數日子（實測 2019-04-29）
+# 是短名「加權股價指數」→ regex 用 `(?:發行量)?` 兩者都認；只認長名會把有資料的日子當假日。
 def taiex_close_for_date(yyyymmdd):
     url = ("https://www.twse.com.tw/zh/exchangeReport/MI_INDEX"
            "?response=json&type=ALL&date=%s") % yyyymmdd
@@ -110,10 +114,17 @@ def taiex_close_for_date(yyyymmdd):
             "curl -s -m %d -A '%s' '%s' 2>/dev/null | head -c 100000"
             % (CONFIG["timeout"], CONFIG["twse_user_agent"], url),
             shell=True, capture_output=True, text=True, errors="replace").stdout
-        if raw.lstrip().startswith("{"):  # 有效 TWSE JSON（假日＝無 TAIEX 行 → None）
-            m = re.search(r'發行量加權股價指數","([\d,]+\.?\d*)', raw)
-            return m.group(1).replace(",", "") if m else None
-        print("    TAIEX %s: 被擋/非JSON，退避 %ss 重試 (%d/%d)"
+        s = raw.lstrip()
+        m = re.search(r'(?:發行量)?加權股價指數","([\d,]+\.?\d*)', raw)
+        if s.startswith("{") and m:
+            return m.group(1).replace(",", "")
+        if s.startswith("{") and "沒有符合條件的資料" in raw:
+            return None  # 該日無報表＝休市
+        # 其餘一律退避重試。除了 WAF（非 JSON）還有**來源拒答**：有效 JSON 帶
+        # 「每日1:30PM到1:45PM為網站尖峰時間，查詢全部資料功能暫停使用!」＝type=ALL
+        # 暫被關掉，**不是休市**（2026-12-08 補歷史：297 個殘留缺日裡中 106 次）。
+        # 舊版只判「是不是 JSON」就當假日 → 無聲漏日。
+        print("    TAIEX %s: 被擋/來源拒答，退避 %ss 重試 (%d/%d)"
               % (yyyymmdd, CONFIG["twse_retry_backoff"], attempt + 1, CONFIG["twse_retries"]))
         time.sleep(CONFIG["twse_retry_backoff"])
     return "ERR"
