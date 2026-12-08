@@ -1200,4 +1200,42 @@ alter table public.watchlist enable row level security;
 
 **掛著**：#2（補回 12-07）未做——現在跑 `python3 scripts/update-data.py`＋push，或 Actions 頁 Run workflow 都補得回來；今天台北 15:05 那班（12-08 07:05 UTC）會把 12-08 收盤一起帶進來。
 
+### 15.31 2026-12-08：個股頁圖上方那列加最新收盤＋漲跌（排在 High／Low 前面）
+
+使用者原話：「**我要在個股點進去后，price history下面不止有最高和最低價，前面再加上my watchlist顯示的最新收盤價和前一天漲跌幅度，顔色根據漲跌來**」
+
+**三點裁決（助手提問、使用者選）**
+
+1. **顯示項目＝三件組**（收盤價＋（漲跌額）＋漲跌幅%），跟清單頁每列右側那組（15.24）完全一致，不是只顯示收盤＋%。
+2. **不加標籤**——直接數字，跟 High／Low 用 ` · ` 隔開（不寫 `Latest`／`Last`）。
+3. **縮放連動＝新那兩項固定為全域最新**：收盤與漲跌取 `data/latest.json`，**不隨縮放視窗變**；High／Low 照舊隨視窗重算。他接受「同一行有兩種基準」這個含義。
+
+**形狀**（`#chart-note`，「Price history」標題正下方那行）：
+
+```
+High 2,585.00 (2026-10-06) · Low 2,000.00 (2026-11-20)          ← 15.13／15.22 舊況
+2,140.00 (-120.00) -5.31% · High 2,585.00 (2026-10-06) · Low 2,000.00 (2026-11-20)   ← 15.31
+```
+
+- **資料源**：`data/latest.json`（跟清單頁 15.20／15.21 **同一支**，`{code: {date, close, prev}}`）→ 個股頁與清單頁的數字必然一致。個股頁因此**多一支 fetch**（原有 `stock-list.json`＋`price.csv`＋`dividend.csv` → 四支）；新增的這支 **2,766 B**，對照同頁 `2330` 的 `price.csv` 117,651 B ＝ 2.4%。`stock.js` 沒有載 `config.js`，路徑寫字串 `"/data/latest.json"`（與 `config.js` 的 `latest_path` 同值）。
+- **格式與色**：`fmtPrice`（千分位、固定兩位）＋`fmtSigned`（漲＝＋、跌＝－、平盤不帶號）與 `js/watchlist.js` **同式**；漲＝紅 `var(--err)`、跌＝綠 `var(--ok)`、平盤＝預設色，同清單頁 15.21。CSS 新增 `#chart-note .last`（粗體）／`.last.up`／`.last.down`／`.chg`（漲跌額小一號）；顏色只走 `.up`／`.down`，不對 `.last` 內元素設 color（15.23 的權重教訓）。
+- **缺資料的三條路徑**（照清單頁慣例，不報錯）：`latest.json` 沒這檔 → 那行照舊只有 High／Low；有這檔但沒 `prev` → 只有收盤價、不帶色（同 15.24 的 `hasPrev` 路徑）；`latest.json` 讀到 404 → 同上，圖與股利區不受影響。
+- **大盤頁適用**：`latest.json` 有 `TAIEX` 筆 → `?code=TAIEX` 那頁同一行照顯示（測過）。
+
+**實作要點**（`js/stock.js`）
+
+- `renderChart()` 裡原本直接寫 `chartNote.innerHTML` 的段落抽成 **`renderNote()`**：renderChart 只把視窗極值存進 `lastHi`／`lastLo` 再呼叫它 → 三段（最新收盤、High、Low）在一處組字串，縮放重畫自動帶上前綴。
+- `loadLatest(code)` 抓完**只重組這行文字、不重畫圖**：重畫會移除 `currentSvg`，連帶把 15.19「開頁準星默認指最新收盤點」清掉。兩支 fetch 誰先到都安全——`latest` 先到時 `renderNote()` 因 `lastHi` 還空而寫空字串，等 `renderChart()` 補上。
+
+**副作用**
+
+1. 這行有兩種基準：左邊永远是 `latest.json` 的最新交易日，右邊 High／Low 是**你目前視窗**的極值 → 縮放到歷史區間時，左邊仍是今天的價（他選的形狀）。
+2. 數字跟清單頁同源，`latest.json` 倒退（見 15.30）時兩邊會一起顯示舊價。
+3. 多一支 2.7 KB 的 fetch（同站同檔，清單頁已抓過、瀏覽器有快取）。
+4. 圖、準星、股利區沒動。
+
+**檔案**：`js/stock.js`（`loadLatest()`／`renderNote()`／`fmtSigned()`／`lastHi`·`lastLo`·`latestEntry`）、`css/styles.css`（`#chart-note .last*`）、`tests/stock-page-dom.test.js`（假 DOM 的 fetch 加 `latest.json` 分支＋`o.latest` 注入；`LATEST`／`latestSeg()`／`noteExpect()` 三個測試工具）、`SPEC.md`。
+
+**測試**：全 **94 條過**（原 86＋新 8 條 15.31：三件組文字與排序、漲→紅、平盤→不帶號不帶色、無 `prev`→只有價、库里無此檔、`latest.json` 404、縮放後前綴不變且 High／Low 照新視窗重算、TAIEX 頁）。關鍵斷言都照 `data/latest.json` 現檔算預期（不寫死數字）→ 每日更新後方向改變也不會假紅燈。渲染由使用者瀏覽器定案。
+
 

@@ -4,7 +4,7 @@
    dividends／dividend-note／dividends-expand 八格＋document.createElementNS
    （手繪 SVG 圖表與十字準星）＋document.createElement（15.14 股利清單的
    li/span）＋事件與 getBoundingClientRect（15.8 的縮放／平移用）。
-   /data/stock-list.json、price.csv、dividend.csv 讀 repo 真檔。
+   /data/stock-list.json、price.csv、dividend.csv、latest.json（15.31）讀 repo 真檔。
 
    跑法：node --test tests/*.test.js
 */
@@ -108,6 +108,15 @@ function loadPage(opts) {
       calls.push({ url: url });
       if (url.indexOf("stock-list.json") >= 0) {
         return Promise.resolve({ status: 200, text: function () { return Promise.resolve(fs.readFileSync(path.join(REPO, "data/stock-list.json"), "utf-8")); } });
+      }
+      // 15.31：最新收盤＋漲跌（o.latest 可注入字串測漲/跌/平盤/無 prev；null＝讀不到走 404）
+      if (url.indexOf("latest.json") >= 0) {
+        if (o.latest === null) {
+          return Promise.resolve({ status: 404, text: function () { return Promise.resolve(""); } });
+        }
+        const body = o.latest !== undefined ? o.latest
+          : fs.readFileSync(path.join(REPO, "data/latest.json"), "utf-8");
+        return Promise.resolve({ status: 200, text: function () { return Promise.resolve(body); } });
       }
       // URL 裡找代碼，對 NAMES 映射到 data/<code>_<name>/
       const code = Object.keys(NAMES).filter(function (c) { return url.indexOf(c) >= 0; })[0];
@@ -217,7 +226,9 @@ test("?code=2330：預設視窗＝最新 3 個月（點數＝該窗 CSV 列數�
   const inView = pts.filter(function (pt) { return pt.t >= a0 - DAY && pt.t <= b0 + DAY; }).length;
   assert.strictEqual(countPoints(p), inView, "折線點數＝最新 3 個月窗的 CSV 列數（含兩端接邊點）");
   assert.ok(inView < priceRows("2330"), "比全史少");
-  assert.match(p.els["chart-note"].textContent, /^High .+ \(\d{4}-\d{2}-\d{2}\) · Low .+ \(\d{4}-\d{2}-\d{2}\)$/);
+  assert.ok(p.els["chart-note"].textContent.indexOf(latestSeg(LATEST["2330"]) + " · High ") === 0,
+    "15.31：最新收盤那串排最前面");
+  assert.match(p.els["chart-note"].textContent, /High .+ \(\d{4}-\d{2}-\d{2}\) · Low .+ \(\d{4}-\d{2}-\d{2}\)$/);
   assert.strictEqual(p.els["zoom-reset"].hidden, false, "預設非全範圍 → Reset 鈕一開始就出現");
 });
 
@@ -456,6 +467,21 @@ function isoDate(t) {
   return d.getUTCFullYear() + "-" + p2(d.getUTCMonth() + 1) + "-" + p2(d.getUTCDate());
 }
 function fmtPrice(p) { return p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+// 15.31：照 data/latest.json 算出預期那串（與 js/stock.js 的 fmtSigned／renderNote 同式）
+const LATEST = JSON.parse(fs.readFileSync(path.join(REPO, "data/latest.json"), "utf-8"));
+function fmtSigned(v, suffix) {
+  return (v > 0 ? "+" : v < 0 ? "-" : "") + Math.abs(v).toFixed(2) + (suffix || "");
+}
+function latestSeg(l) {
+  const hasPrev = typeof l.prev === "number" && l.prev > 0;
+  const chg = hasPrev ? l.close - l.prev : 0;
+  return fmtPrice(l.close) + (hasPrev ? " (" + fmtSigned(chg) + ") " + fmtSigned(chg / l.prev * 100, "%") : "");
+}
+// 15.31 整行的預期文字：最新收盤那串在最前，High／Low 在後面
+function noteExpect(latest, hi, lo) {
+  return (latest ? latest + " · " : "") +
+    "High " + fmtPrice(hi.p) + " (" + isoDate(hi.t) + ") · Low " + fmtPrice(lo.p) + " (" + isoDate(lo.t) + ")";
+}
 function firstLastT(code) {
   const file = path.join(REPO, "data", code + "_" + NAMES[code], "price.csv");
   const lines = fs.readFileSync(file, "utf-8").trim().split("\n");
@@ -566,7 +592,7 @@ test("高低點：預設視窗（最新 3 個月）時紅點綠點各一，文�
   const { hi, lo } = hiLoInRange("2330", a, b);
   assert.strictEqual(
     p.els["chart-note"].textContent,
-    "High " + fmtPrice(hi.p) + " (" + isoDate(hi.t) + ") · Low " + fmtPrice(lo.p) + " (" + isoDate(lo.t) + ")"
+    noteExpect(latestSeg(LATEST["2330"]), hi, lo)
   );
   // 15.13＋15.22：High 段紅字 class、Low 段綠字 class（跟圖上極值點同色）
   assert.match(p.els["chart-note"].innerHTML, /<span class="hi">High /);
@@ -599,8 +625,88 @@ test("高低點：縮放後跟著可見範圍變（一次輪縮後照公式重�
   const { hi, lo } = hiLoInRange("2330", na, nb);
   assert.strictEqual(
     p.els["chart-note"].textContent,
-    "High " + fmtPrice(hi.p) + " (" + isoDate(hi.t) + ") · Low " + fmtPrice(lo.p) + " (" + isoDate(lo.t) + ")"
+    noteExpect(latestSeg(LATEST["2330"]), hi, lo)
   );
+});
+
+// ---- 15.31：圖上方那列最前面的最新收盤＋漲跌（data/latest.json，全域最新、不隨縮放）----
+
+test("15.31：最新收盤＋漲跌額＋漲跌幅% 排在 High 前面（真 latest.json）", async function () {
+  const p = loadPage({ search: "?code=2330" });
+  await p.flush();
+  const { a, b } = initView("2330");
+  const { hi, lo } = hiLoInRange("2330", a, b);
+  assert.strictEqual(p.els["chart-note"].textContent, noteExpect(latestSeg(LATEST["2330"]), hi, lo));
+  // 顏色照真資料的方向（每日更新後方向會變，斷言跟著資料走、不寫死）
+  const l = LATEST["2330"];
+  const dir = l.close > l.prev ? "up" : l.close < l.prev ? "down" : "";
+  const chg = l.close - l.prev;
+  assert.ok(p.els["chart-note"].innerHTML.indexOf('<span class="last' + (dir ? " " + dir : "") + '">') === 0,
+    "漲＝.up 紅、跌＝.down 綠、平盤＝無 class（同清單頁 15.21）");
+  assert.ok(p.els["chart-note"].innerHTML.indexOf(
+    '<span class="chg">(' + fmtSigned(chg) + ")</span> " + fmtSigned(chg / l.prev * 100, "%")
+  ) > 0, "漲跌額在括號內、接著漲跌幅%（同清單頁 15.24 格式）");
+  assert.match(p.els["chart-note"].innerHTML, /<\/span> · <span class="hi">High /, "最新收盤那串在 High 之前（使用者點名要放前面）");
+});
+
+test("15.31：漲 → .up（紅）", async function () {
+  const p = loadPage({ search: "?code=2330", latest: '{"2330":{"date":"2026-12-08","close":2380,"prev":2260}}' });
+  await p.flush();
+  assert.ok(p.els["chart-note"].textContent.indexOf("+120.00) +5.31%") > 0, p.els["chart-note"].textContent);
+  assert.match(p.els["chart-note"].innerHTML, /^<span class="last up">/);
+});
+
+test("15.31：平盤 → 不帶號、不帶色（同清單頁 15.21）", async function () {
+  const p = loadPage({ search: "?code=2330", latest: '{"2330":{"date":"2026-12-08","close":2260,"prev":2260}}' });
+  await p.flush();
+  assert.ok(p.els["chart-note"].textContent.indexOf("2,260.00 (0.00) 0.00% · High ") === 0, p.els["chart-note"].textContent);
+  assert.match(p.els["chart-note"].innerHTML, /^<span class="last">/, "平盤不加 up／down");
+});
+
+test("15.31：latest.json 沒 prev → 只有收盤價、不帶色（同清單頁 15.24 的 hasPrev 路徑）", async function () {
+  const p = loadPage({ search: "?code=2330", latest: '{"2330":{"date":"2026-12-07","close":2140}}' });
+  await p.flush();
+  assert.ok(p.els["chart-note"].textContent.indexOf("2,140.00 · High ") === 0, p.els["chart-note"].textContent);
+  assert.match(p.els["chart-note"].innerHTML, /^<span class="last">2,140\.00<\/span>/);
+});
+
+test("15.31：latest.json 沒這檔 → 這行照舊只有 High／Low（不缺前綴也不報錯）", async function () {
+  const p = loadPage({ search: "?code=2330", latest: "{}" });
+  await p.flush();
+  assert.ok(p.els["chart-note"].textContent.indexOf("High ") === 0, p.els["chart-note"].textContent);
+  assert.doesNotMatch(p.els["chart-note"].innerHTML, /class="last/);
+});
+
+test("15.31：latest.json 讀不到（404）→ High／Low 照樣顯示，圖不受影響", async function () {
+  const p = loadPage({ search: "?code=2330", latest: null });
+  await p.flush();
+  assert.ok(p.els["chart-note"].textContent.indexOf("High ") === 0, p.els["chart-note"].textContent);
+  assert.ok(svgOf(p), "圖照畫");
+});
+
+test("15.31：縮放後最新收盤那串不變（全域最新），High／Low 照新視窗重算", async function () {
+  const p = loadPage({ search: "?code=2330" });
+  await p.flush();
+  const prefix = latestSeg(LATEST["2330"]) + " · ";
+  assert.ok(p.els["chart-note"].textContent.indexOf(prefix) === 0);
+  // 照 stock.js 的公式算縮放一次的 view（同既有 15.9 那條測法）
+  const { a, b } = initView("2330");
+  const W = 720, PAD = { l: 52, r: 12 };
+  const ta = a + (360 - PAD.l) / (W - PAD.l - PAD.r) * (b - a);
+  const na = ta - (ta - a) / 1.2;
+  const nb = ta + (b - ta) / 1.2;
+  wheel(p, 360, -100);
+  await p.flush();
+  const { hi, lo } = hiLoInRange("2330", na, nb);
+  assert.strictEqual(p.els["chart-note"].textContent, noteExpect(latestSeg(LATEST["2330"]), hi, lo));
+  assert.ok(p.els["chart-note"].textContent.indexOf(prefix) === 0, "前綴（最新收盤＋漲跌）不隨縮放變");
+});
+
+test("15.31：大盤頁（TAIEX）也有最新收盤＋漲跌（latest.json 含 TAIEX 筆）", async function () {
+  const p = loadPage({ search: "?code=TAIEX" });
+  await p.flush();
+  assert.ok(p.els["chart-note"].textContent.indexOf(latestSeg(LATEST.TAIEX) + " · High ") === 0,
+    p.els["chart-note"].textContent);
 });
 
 // ---- 股利清單（SPEC 15.14）----

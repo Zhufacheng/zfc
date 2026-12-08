@@ -148,6 +148,13 @@ button.small { padding: .2rem .7rem; font-size: .85rem; }
 /* 圖上方 High/Low 那列（15.13；2026-12-04 使用者裁決反過來＝15.22）：High 紅、Low 綠，跟圖上極值點同色 */
 #chart-note .hi { color: var(--err); font-weight: 600; }
 #chart-note .lo { color: var(--ok); font-weight: 600; }
+/* 15.31：圖上方那列最前面的最新收盤＋漲跌（data/latest.json，固定＝全域最新、不隨縮放）
+   漲＝紅、跌＝綠、平盤＝預設色，與清單頁 .wl-up／.wl-down（15.21）同一套色；
+   顏色只走 .up／.down，別再對 .last 內元素設 color（同 15.23 的權重教訓） */
+#chart-note .last { font-weight: 600; }
+#chart-note .last.up { color: var(--err); }
+#chart-note .last.down { color: var(--ok); }
+#chart-note .chg { font-size: .85em; }
 
 /* 詳情頁股利清單（15.14）：一列＝一次除息事件，最新在上 */
 .dividend-list { list-style: none; margin: .75rem 0 0; padding: 0; }

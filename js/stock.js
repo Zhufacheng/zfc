@@ -5,6 +5,7 @@
    ＋15.15 股利默認只露 7 筆、Show all 展開全部
    ＋15.16 同一顆鈕變開關：展開後 Show less，再點收回 7 筆
    ＋15.19 開頁準星默認指著最新收盤點（之後照舊：跟手、離開收起）
+   ＋15.31 圖上方那列最前面加最新收盤＋漲跌額＋漲跌幅%（全域最新、不隨縮放，漲紅跌綠）
    靜態頁：讀 URL 的 ?code=，中文名查 /data/stock-list.json，
    歷史收盤讀 /data/<code>_<name>/price.csv（欄位：日期,收盤價）。
    圖表是手繪 SVG：零依賴、零 build（Pages build command 是空的，
@@ -45,6 +46,9 @@
   let viewScale = null; // 最近一次 renderChart 的座標換算 {x0, x1, pmin, pmax}
   let currentSvg = null;
   let hoverG = null;   // 準星（十字虛線＋圓點＋價／日期讀數）
+  let latestEntry = null; // 15.31：data/latest.json 裡這一檔的 {date, close, prev}（全域最新，不隨縮放）
+  let lastHi = null;      // 最近一次 renderChart 算出的視窗內最高點（15.31 renderNote 重組用）
+  let lastLo = null;
 
   function unknown() {
     title.textContent = code || "Stock";
@@ -66,6 +70,7 @@
       note.textContent = "";
       loadPrice(s.code, s.name);
       loadDividends(s.code, s.name);
+      loadLatest(s.code);
     })
     .catch(function () { unknown(); });
 
@@ -139,6 +144,25 @@
       .catch(function () { divNote.textContent = "No dividend data."; });
   }
 
+  // 15.31：最新收盤與漲跌（data/latest.json，與清單頁 15.20／15.21 同一支來源、同一套格式）
+  // 固定為**全域最新**，不隨縮放視窗變（High/Low 照舊隨視窗重算）→ 只重組這行文字，不重畫圖，
+  // 免得重畫把 15.19 開頁就畫好的準星弄掉。
+  function loadLatest(c) {
+    fetch("/data/latest.json").then(function (res) {
+      if (res.status < 200 || res.status >= 300) throw new Error("http " + res.status);
+      return res.text();
+    })
+      .then(function (text) {
+        let all = {};
+        try { all = JSON.parse(text) || {}; } catch (e) { all = {}; }
+        const l = all[c];
+        if (!l || typeof l.close !== "number") return; // 库里沒這筆 → 這行只有 High/Low
+        latestEntry = l;
+        renderNote();
+      })
+      .catch(function () {});
+  }
+
   // Show all／Show less：股利清單的開關（15.15 只展開；15.16 加收回）
   let divOpen = false;
   function setDivExpanded(open) {
@@ -172,6 +196,10 @@
   }
   // 15.26：固定兩位小數（個股尾零、ETF 如 0050 的 91.65 才顯現；跟 price.csv 存檔精度一致）
   function fmtPrice(p) { return p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  // 15.31：漲跌額／漲跌幅的帶號格式（漲＝＋、跌＝－、平盤不帶號），與清單頁 js/watchlist.js 同式
+  function fmtSigned(v, suffix) {
+    return (v > 0 ? "+" : v < 0 ? "-" : "") + Math.abs(v).toFixed(2) + (suffix || "");
+  }
 
   // 找時間上最接近的一個點（pts 依 t 排序，二分）
   function nearest(t) {
@@ -263,18 +291,33 @@
       loLbl.textContent = fmtPrice(lo.p);
       svg.appendChild(loLbl);
     }
-    if (hi && lo) {
-      // High 紅、Low 綠，跟圖上極值點同色（15.13，2026-12-04 裁決反過來＝15.22）；內容只有自檔 CSV 的數字與日期，無用戶輸入
-      chartNote.innerHTML =
-        '<span class="hi">High ' + fmtPrice(hi.p) + " (" + isoDate(hi.t) + ")</span>" +
-        " \u00b7 " +
-        '<span class="lo">Low ' + fmtPrice(lo.p) + " (" + isoDate(lo.t) + ")</span>";
-    } else {
-      chartNote.textContent = "";
-    }
+    lastHi = hi;
+    lastLo = lo;
+    renderNote();
 
     chartEl.appendChild(svg);
     resetBtn.hidden = (view.a <= full.a && view.b >= full.b);
+  }
+
+  // 圖上方那列：最新收盤＋漲跌（15.31，固定＝全域最新）· High · Low（15.13／15.22，隨視窗重算）
+  // 三段各自上色：漲＝紅 var(--err)、跌＝綠 var(--ok)、平盤＝預設色（同清單頁 15.21）
+  function renderNote() {
+    if (!lastHi || !lastLo) { chartNote.textContent = ""; return; }
+    const segs = [];
+    const l = latestEntry;
+    if (l) {
+      const hasPrev = typeof l.prev === "number" && l.prev > 0;
+      const dir = hasPrev ? (l.close > l.prev ? " up" : l.close < l.prev ? " down" : "") : "";
+      const chg = hasPrev ? l.close - l.prev : 0;
+      // 沒有 prev（只有最新價）→ 只有價、不帶色（同清單頁 15.24 的 hasPrev 路徑）
+      segs.push('<span class="last' + dir + '">' + fmtPrice(l.close) +
+        (hasPrev ? ' <span class="chg">(' + fmtSigned(chg) + ")</span> " + fmtSigned(chg / l.prev * 100, "%") : "") +
+        "</span>");
+    }
+    // 內容只有自檔的數字與日期，無用戶輸入
+    segs.push('<span class="hi">High ' + fmtPrice(lastHi.p) + " (" + isoDate(lastHi.t) + ")</span>");
+    segs.push('<span class="lo">Low ' + fmtPrice(lastLo.p) + " (" + isoDate(lastLo.t) + ")</span>");
+    chartNote.innerHTML = segs.join(" \u00b7 ");
   }
 
   // X 軸標記：>15 年每 5 年、>4 年每年、>90 天每月（>380 天每 3 月）、否則每 7 天
