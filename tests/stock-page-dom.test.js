@@ -61,10 +61,15 @@ function makeEl(id, hidden) {
     removeChild: function (c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); c.parentNode = null; },
     // viewBox 座標 1:1，讓縮放／平移的座標換算有定值
     getBoundingClientRect: function () { return { left: 0, top: 0, width: 720, height: 320 }; },
-    // 15.11 準星讀數黃底用：假 getBBox，寬照字長 6px/字算
+    // 15.11 準星讀數黃底用：假 getBBox，寬照字長 6px/字算，左緣照 text-anchor 推
+    // （價讀數是 "end" → 文字往左長，五位數會越過 viewBox 左緣，正是要測的那件事）
     getBBox: function () {
       const s = String(this.textContent);
-      return { x: 0, y: 0, width: s.length * 6, height: 13 };
+      const w = s.length * 6;
+      const ax = parseFloat(this.getAttribute("x"));
+      const anchor = this.getAttribute("text-anchor");
+      const x = Number.isNaN(ax) ? 0 : (anchor === "end" ? ax - w : anchor === "middle" ? ax - w / 2 : ax);
+      return { x: x, y: 0, width: w, height: 13 };
     }
   };
   Object.defineProperty(e, "textContent", {
@@ -501,6 +506,12 @@ function initView(code) {
   return { a: Math.max(a, b - 90 * 86400000), b: b };
 }
 
+// 讀數 x（右對齊）：預設贴價欄格右緣 PAD.l-6；照假 getBBox 的 6px/字，文字左緣
+// 會越出 viewBox 左緣時右推到 READOUT_MIN_X（＝stock.js labelBg 的算式）
+function readoutX(s, padL, minX) {
+  return Math.max(padL - 6, (minX === undefined ? 2 : minX) + String(s).length * 6);
+}
+
 test("十字準星：直虛線＋橫虛線＋圓點；價在橫線左端（Y 軸欄）、日期在直線下方（X 軸欄）", async function () {
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
@@ -529,9 +540,12 @@ test("十字準星：直虛線＋橫虛線＋圓點；價在橫線左端（Y 軸
   assert.strictEqual(hln.getAttribute("stroke-dasharray"), "3,3");
   assert.strictEqual(dot.getAttribute("cx"), vln.getAttribute("x1"), "圓點在直線上");
   assert.strictEqual(dot.getAttribute("cy"), hln.getAttribute("y1"), "圓點在橫線上");
-  // 收盤價：橫線左端、跟 Y 軸價標籤同一格（x＝PAD.l-6、右對齊）
+  // 收盤價：橫線左端、跟 Y 軸價標籤同一格（右對齊 x＝PAD.l-6；文字左緣會越出
+  // viewBox 左緣時右推，見 stock.js 的 READOUT_MIN_X）
   assert.strictEqual(price.textContent, fmtPrice(best.p), "價＝該日收盤");
-  assert.strictEqual(price.getAttribute("x"), String(PAD.l - 6));
+  assert.strictEqual(price.getAttribute("x"), String(readoutX(fmtPrice(best.p), PAD.l)),
+    "右對齊在價欄格內（比價欄寬就右推）");
+  assert.ok(Number(price.getAttribute("x")) - fmtPrice(best.p).length * 6 >= 2, "左緣不越出 viewBox");
   assert.strictEqual(price.getAttribute("text-anchor"), "end");
   assert.strictEqual(price.getAttribute("y"), String(Number(hln.getAttribute("y1")) + 4), "跟橫線同一高度");
   // 日期：直線下方、跟 X 軸日期標籤同一格（y＝H-PAD.b+16）
@@ -544,6 +558,27 @@ test("十字準星：直虛線＋橫虛線＋圓點；價在橫線左端（Y 軸
   assert.strictEqual(priceBg.getAttribute("width"), String(fmtPrice(best.p).length * 6 + 4), "價底寬＝價寬＋邊");
   assert.strictEqual(dateBg.getAttribute("width"), String(isoDate(best.t).length * 6 + 4), "日期底寬＝日期寬＋邊");
   assert.strictEqual(p.els["chart"].children.length, 1, "左上角讀數已拿掉，#chart 只剩 svg");
+});
+
+test("準星價讀數：五位數含小數（大盤 38,976.81）不越出左緣，萬位看得到（2026-12-08 使用者回報）", async function () {
+  const W = 720, PAD = { t: 14, l: 52, r: 12, b: 26 };
+  const p = loadPage({ search: "?code=TAIEX" });
+  await p.flush();
+  p.els["chart"].dispatch("mousemove", { clientX: 360, clientY: 160 });
+  const g = hoverOf(p);
+  const texts = g.children.filter(function (c) { return c.id === "text"; });
+  const price = texts[0];
+  const w = price.textContent.length * 6; // 假 getBBox：6px/字
+  const x = Number(price.getAttribute("x"));
+  assert.ok(/^\d{2,3},\d{3}\.\d{2}$/.test(price.textContent),
+    "大盤讀數是五位數含小數格式（現況 " + price.textContent + "）");
+  assert.ok(w > PAD.l - 6, "這串字比價欄寬＝會觸發右推（前提）");
+  assert.ok(x - w >= 2, "左緣留在 viewBox 內（" + (x - w) + " ≥ 2），萬位不被 svg 左緣裁掉");
+  assert.strictEqual(x, readoutX(price.textContent, PAD.l), "x 照右推算式");
+  const bg = g.children.filter(function (c) { return c.id === "rect"; })[0];
+  assert.strictEqual(Number(bg.getAttribute("x")), x - w - 2, "黃底照右推後的文字位置");
+  const date = texts[texts.length - 1];
+  assert.ok(Number(date.getAttribute("x")) - date.textContent.length * 6 / 2 >= 2, "日期讀數左緣同樣不越界");
 });
 
 test("十字準星：滑鼠離開 → 十字線與兩端讀數全拿掉", async function () {

@@ -35,6 +35,7 @@
   // 圖形幾何（viewBox 座標）與縮放下限
   const W = 720, H = 320;
   const PAD = { t: 14, r: 12, b: 26, l: 52 };
+  const READOUT_MIN_X = 2; // 讀數左緣離 viewBox 左緣的最小距離（見 labelBg 的右推）
   const DAY = 86400000;
   const MIN_SPAN = 7 * DAY; // 最小縮放視窗＝7 天
   const INIT_SPAN = 90 * DAY; // 開頁預設視窗＝最新 3 個月（SPEC 15.12）
@@ -421,7 +422,13 @@
   // 讀數的黃底（15.11）：量 getBBox 在讀數文字前插一個 rect，
   // 蓋住同一格里被指的舊軸標籤；rect 要在 svg 掛上文件後才量得準
   function labelBg(txt) {
-    const bb = txt.getBBox();
+    let bb = txt.getBBox();
+    // 讀數比價欄寬會超出 viewBox 左緣被裁（使用者 2026-12-08：TAIEX 五位數＋小數
+    // 「38,976.81」看不到萬位）→ 右推回框內，黃底照新位置量。
+    if (bb.x < READOUT_MIN_X) {
+      txt.setAttribute("x", parseFloat(txt.getAttribute("x")) + (READOUT_MIN_X - bb.x));
+      bb = txt.getBBox();
+    }
     const r = document.createElementNS(NS, "rect");
     r.setAttribute("x", bb.x - 2); r.setAttribute("y", bb.y - 1);
     r.setAttribute("width", bb.width + 4); r.setAttribute("height", bb.height + 2);
