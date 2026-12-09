@@ -2,6 +2,7 @@
 
 A stock analysis tool designed for long-term investors and value investors. `zfc` 是上層 repo；`stock-analysis` 是裡面的工具頁（2026-12-01 由 `stock-analysis`／`stock_analysis` 改名，SPEC 14）。
 
+
 ## 帳號層（已部署：<https://zhufacheng.com/>）
 
 只有註冊＋登入＋登出＋我是誰＋忘記密碼。規格與實測依據在 `SPEC.md` 第 10、11 節。
