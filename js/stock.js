@@ -83,7 +83,7 @@
     })
       .then(function (text) {
         pts = parseCsv(text);
-        if (pts.length < 2) { chartNote.textContent = "No price data."; return; }
+        if (pts.length < 2) { renderNote(); return; }
         full = { a: pts[0].t, b: pts[pts.length - 1].t };
         // 開頁預設＝最新 3 個月；整段資料不足 3 個月就整段顯示
         view = { a: Math.max(full.a, full.b - INIT_SPAN), b: full.b };
@@ -303,7 +303,6 @@
   // 圖上方那列：最新收盤＋漲跌（15.31，固定＝全域最新）· High · Low（15.13／15.22，隨視窗重算）
   // 三段各自上色：漲＝紅 var(--err)、跌＝綠 var(--ok)、平盤＝預設色（同清單頁 15.21）
   function renderNote() {
-    if (!lastHi || !lastLo) { chartNote.textContent = ""; return; }
     const segs = [];
     const l = latestEntry;
     if (l) {
@@ -316,9 +315,12 @@
         "</span>");
     }
     // 內容只有自檔的數字與日期，無用戶輸入
-    segs.push('<span class="hi">High ' + fmtPrice(lastHi.p) + " (" + isoDate(lastHi.t) + ")</span>");
-    segs.push('<span class="lo">Low ' + fmtPrice(lastLo.p) + " (" + isoDate(lastLo.t) + ")</span>");
-    chartNote.innerHTML = segs.join(" \u00b7 ");
+    if (lastHi && lastLo) {
+      segs.push('<span class="hi">High ' + fmtPrice(lastHi.p) + " (" + isoDate(lastHi.t) + ")</span>");
+      segs.push('<span class="lo">Low ' + fmtPrice(lastLo.p) + " (" + isoDate(lastLo.t) + ")</span>");
+    }
+    if (segs.length) chartNote.innerHTML = segs.join(" \u00b7 ");
+    else chartNote.textContent = "No price data.";
   }
 
   // X 軸標記：>15 年每 5 年、>4 年每年、>90 天每月（>380 天每 3 月）、否則每 7 天

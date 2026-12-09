@@ -18,18 +18,17 @@ const vm = require("node:vm");
 const REPO = path.resolve(__dirname, "..");
 const PAGE = "stock-analysis/stock/index.html";
 
-// 與 data/stock-list.json 同步（2026-12-02 加 2002 中鋼、2454 聯發科；2026-12-04 加十檔＋1301 台塑＋2308／2603／2610／1326 四檔＋2881／2884 兩檔；2026-12-07 加十二檔：1201／1304／1722／1802／2344／2345／2379／2617／2885／2892／3034／3037；同日補兩檔：1231 聯華食科、2449 京元電子；同日加 2103 台橡（使用者點名代碼、TWSE 核實）；同日加 0050 元大PSE50（ETF，庫內第一檔非個股））
+// 與 data/stock-list.json 同步（2026-12-02 加 2002 中鋼、2454 聯發科；2026-12-04 加十檔＋1301 台塑＋2308／2603／2610／1326 四檔＋2881／2884 兩檔；2026-12-07 加十二檔：1201／1304／1722／1802／2344／2345／2379／2617／2885／2892／3034／3037；同日補兩檔：1231 聯華食、2449 京元電子；同日加 2103 台橡（使用者點名代碼、TWSE 核實）；同日加 0050 元大台灣50（ETF，庫內第一檔非個股））
 const NAMES = {
-  "0050": "元大PSE50",
-  "1101": "台泥", "1201": "味全", "1231": "聯華食科", "1301": "台塑", "1304": "台聚",
+  "0050": "元大台灣50",
+  "1101": "台泥", "1201": "味全", "1231": "聯華食", "1301": "台塑", "1304": "台聚",
   "1326": "台化", "1722": "台肥", "1802": "台玻", "2002": "中鋼", "2103": "台橡",
-  "2301": "光寶", "2303": "聯電", "2308": "台達電", "2317": "鴻海", "2330": "台積電",
-  "2332": "大聯大",
-  "2344": "華邦電", "2345": "智邦", "2379": "瑞昱", "2383": "台光電", "2408": "南亞",
+  "2301": "光寶科", "2303": "聯電", "2308": "台達電", "2317": "鴻海", "2330": "台積電",
+  "2332": "友訊",
+  "2344": "華邦電", "2345": "智邦", "2379": "瑞昱", "2383": "台光電", "2408": "南亞科",
   "2449": "京元電子", "2454": "聯發科", "2603": "長榮", "2610": "華航", "2617": "台航",
   "2880": "華南金", "2881": "富邦金", "2882": "國泰金", "2884": "玉山金", "2885": "元大金",
-  "2892": "第一金", "3034": "聯詠", "3037": "欣興", "3711": "日月光", "5534": "長虹",
-  "TAIEX": "加權指數"
+  "2892": "第一金", "3034": "聯詠", "3037": "欣興", "3711": "日月光投控", "5534": "長虹"
 };
 
 function readScript(rel) { return fs.readFileSync(path.join(REPO, rel), "utf-8"); }
@@ -126,6 +125,9 @@ function loadPage(opts) {
       // URL 裡找代碼，對 NAMES 映射到 data/<code>_<name>/
       const code = Object.keys(NAMES).filter(function (c) { return url.indexOf(c) >= 0; })[0];
       if (url.indexOf("price.csv") >= 0) {
+        if (o.price !== undefined) {
+          return Promise.resolve({ status: 200, text: function () { return Promise.resolve(o.price); } });
+        }
         const file = path.join(REPO, "data", code + "_" + NAMES[code], "price.csv");
         if (fs.existsSync(file)) {
           return Promise.resolve({ status: 200, text: function () { return Promise.resolve(fs.readFileSync(file, "utf-8")); } });
@@ -279,11 +281,11 @@ test("?code=2002：中鋼＋預設視窗點數＋股利 27 筆默認露 7 筆", 
 
 // 2026-12-04 新增十檔個股＋台塑＋四檔（台達電／長榮／華航／台化）＋兩檔金控（富邦金／玉山金）：同走 stock-list.json 查名＋兩支 fetch
 const NEW17 = {
-  "1101": ["台泥", 25], "1301": ["台塑", 28], "1326": ["台化", 27], "2301": ["光寶", 32],
-  "2303": ["聯電", 21], "2308": ["台達電", 27], "2317": ["鴻海", 29], "2332": ["大聯大", 23],
-  "2383": ["台光電", 21], "2408": ["南亞", 13], "2603": ["長榮", 17], "2610": ["華航", 14],
+  "1101": ["台泥", 25], "1301": ["台塑", 28], "1326": ["台化", 27], "2301": ["光寶科", 32],
+  "2303": ["聯電", 21], "2308": ["台達電", 27], "2317": ["鴻海", 29], "2332": ["友訊", 23],
+  "2383": ["台光電", 21], "2408": ["南亞科", 13], "2603": ["長榮", 17], "2610": ["華航", 14],
   "2880": ["華南金", 24], "2881": ["富邦金", 24], "2882": ["國泰金", 24], "2884": ["玉山金", 21],
-  "3711": ["日月光", 21]
+  "3711": ["日月光投控", 21]
 };
 test("2026-12-04 十七檔：代碼＋中文名、預設視窗點數、股利列數", async function () {
   for (const code of Object.keys(NEW17)) {
@@ -324,9 +326,9 @@ test("2026-12-07 十二檔：代碼＋中文名、預設視窗點數、股利列
 });
 
 // 2026-12-07 補兩檔（使用者要求把上輪「找不到代碼」的那批查出來，查得著且上市的只有這兩檔）：
-// 1231 聯華食科（TWSE 簡稱「聯華食」）、2449 京元電子（TWSE 全稱「京元電子」），皆經證交所中文名核對
+// 1231 聯華食（TWSE 簡稱「聯華食」）、2449 京元電子（TWSE 全稱「京元電子」），皆經證交所中文名核對
 const NEW2 = {
-  "1231": ["聯華食科", 27], "2449": ["京元電子", 22]
+  "1231": ["聯華食", 27], "2449": ["京元電子", 22]
 };
 test("2026-12-07 補兩檔：代碼＋中文名、預設視窗點數、股利列數", async function () {
   for (const code of Object.keys(NEW2)) {
@@ -362,11 +364,11 @@ test("2026-12-07 加 2103 台橡：代碼＋中文名、預設視窗點數、股
   }
 });
 
-// 2026-12-07 加 0050 元大PSE50（使用者點名代碼 0050；ETF，庫內第一檔非個股；chart meta longName「Yuanta/P-shares Taiwan Top 50 ETF」核對）
+// 2026-12-07 加 0050 元大台灣50（使用者點名代碼 0050；ETF，庫內第一檔非個股；chart meta longName「Yuanta/P-shares Taiwan Top 50 ETF」核對）
 const NEW4 = {
-  "0050": ["元大PSE50", 25]
+  "0050": ["元大台灣50", 25]
 };
-test("2026-12-07 加 0050 元大PSE50：代碼＋中文名、預設視窗點數、股利列數", async function () {
+test("2026-12-07 加 0050 元大台灣50：代碼＋中文名、預設視窗點數、股利列數", async function () {
   for (const code of Object.keys(NEW4)) {
     const [name, divs] = NEW4[code];
     const p = loadPage({ search: "?code=" + code });
@@ -381,18 +383,10 @@ test("2026-12-07 加 0050 元大PSE50：代碼＋中文名、預設視窗點數�
   }
 });
 
-// 2026-12-07 加大盤：TAIEX 加權指數（來源 TWSE 逐日收盤指數，非 Yahoo、非 ETF；
-// 跟個股同走 stock-list.json 查名＋price.csv，但**沒有 dividend.csv** → 股利區 No dividend data）
-test("?code=TAIEX：加權指數（大盤，TWSE）、預設視窗點數、無股利檔", async function () {
+test("加權指數已從個股及 ETF 名單移除", async function () {
   const p = loadPage({ search: "?code=TAIEX" });
   await p.flush();
-  assert.strictEqual(p.els["stock-title"].textContent, "TAIEX 加權指數");
-  const { pts } = firstLastT("TAIEX");
-  const { a: a0, b: b0 } = initView("TAIEX");
-  const DAY = 86400000;
-  const inView = pts.filter(function (pt) { return pt.t >= a0 - DAY && pt.t <= b0 + DAY; }).length;
-  assert.strictEqual(countPoints(p), inView, "預設視窗點數");
-  assert.match(p.els["dividend-note"].textContent, /No dividend data/, "無股利檔 → 股利區說明");
+  assert.match(p.els["stock-note"].textContent, /not in the database/);
 });
 
 test("滾輪縮放：Reset 回全範圍後縮放進（點數變少）、同錨點放大回全範圍", async function () {
@@ -560,9 +554,9 @@ test("十字準星：直虛線＋橫虛線＋圓點；價在橫線左端（Y 軸
   assert.strictEqual(p.els["chart"].children.length, 1, "左上角讀數已拿掉，#chart 只剩 svg");
 });
 
-test("準星價讀數：五位數含小數（大盤 38,976.81）不越出左緣，萬位看得到（2026-12-08 使用者回報）", async function () {
+test("準星價讀數：五位數含小數不越出左緣，萬位看得到（2026-12-08 使用者回報）", async function () {
   const W = 720, PAD = { t: 14, l: 52, r: 12, b: 26 };
-  const p = loadPage({ search: "?code=TAIEX" });
+  const p = loadPage({ search: "?code=2330", price: "日期,收盤價\n2026-12-08,38976.81\n2026-12-09,39100.35\n" });
   await p.flush();
   p.els["chart"].dispatch("mousemove", { clientX: 360, clientY: 160 });
   const g = hoverOf(p);
@@ -571,7 +565,7 @@ test("準星價讀數：五位數含小數（大盤 38,976.81）不越出左緣�
   const w = price.textContent.length * 6; // 假 getBBox：6px/字
   const x = Number(price.getAttribute("x"));
   assert.ok(/^\d{2,3},\d{3}\.\d{2}$/.test(price.textContent),
-    "大盤讀數是五位數含小數格式（現況 " + price.textContent + "）");
+    "讀數是五位數含小數格式（現況 " + price.textContent + "）");
   assert.ok(w > PAD.l - 6, "這串字比價欄寬＝會觸發右推（前提）");
   assert.ok(x - w >= 2, "左緣留在 viewBox 內（" + (x - w) + " ≥ 2），萬位不被 svg 左緣裁掉");
   assert.strictEqual(x, readoutX(price.textContent, PAD.l), "x 照右推算式");
@@ -735,13 +729,6 @@ test("15.31：縮放後最新收盤那串不變（全域最新），High／Low �
   const { hi, lo } = hiLoInRange("2330", na, nb);
   assert.strictEqual(p.els["chart-note"].textContent, noteExpect(latestSeg(LATEST["2330"]), hi, lo));
   assert.ok(p.els["chart-note"].textContent.indexOf(prefix) === 0, "前綴（最新收盤＋漲跌）不隨縮放變");
-});
-
-test("15.31：大盤頁（TAIEX）也有最新收盤＋漲跌（latest.json 含 TAIEX 筆）", async function () {
-  const p = loadPage({ search: "?code=TAIEX" });
-  await p.flush();
-  assert.ok(p.els["chart-note"].textContent.indexOf(latestSeg(LATEST.TAIEX) + " · High ") === 0,
-    p.els["chart-note"].textContent);
 });
 
 // ---- 股利清單（SPEC 15.14）----
