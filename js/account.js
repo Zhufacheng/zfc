@@ -63,6 +63,11 @@
 
   // ── 分頁切換
   const tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
+  const tabNames = new Map([
+    ["panel-login", "signin"],
+    ["panel-signup", "signup"],
+    ["panel-recover", "recover"]
+  ]);
   function selectTab(btn) {
     activeTab = btn;
     tabs.forEach(function (t) {
@@ -70,13 +75,19 @@
       $(t.dataset.panel).hidden = t !== btn;
     });
   }
-  tabs.forEach(function (t) { t.addEventListener("click", function () { selectTab(t); }); });
+  tabs.forEach(function (t) {
+    t.addEventListener("click", function () {
+      selectTab(t);
+      const params = new URLSearchParams(location.search);
+      params.set("tab", tabNames.get(t.dataset.panel));
+      history.replaceState(history.state, "", "?" + params.toString() + location.hash);
+    });
+  });
 
   // ?tab= 決定開場顯示那一格（首頁那三顆按鈕就是靠它切到對應表單）；預設登入
   function initialTab() {
     const want = new URLSearchParams(location.search).get("tab");
-    const panel = want === "signup" ? "panel-signup" : want === "recover" ? "panel-recover" : "panel-login";
-    const hit = tabs.filter(function (t) { return t.dataset.panel === panel; })[0];
+    const hit = tabs.find(function (t) { return tabNames.get(t.dataset.panel) === want; });
     return hit || tabs[0];
   }
 

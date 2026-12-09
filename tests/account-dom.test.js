@@ -106,6 +106,13 @@ function loadAccount(opts) {
     console: console,
     document: document,
     location: { hash: o.hash || "", search: o.search || "", replace: function (to) { replaced.push(to); } },
+    history: {
+      replaceState: function (state, title, to) {
+        const url = new URL(to, "https://zhufacheng.com/account/");
+        sandbox.location.search = url.search;
+        sandbox.location.hash = url.hash;
+      }
+    },
     localStorage: {
       getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
       setItem: function (k, v) { store[k] = String(v); },
@@ -165,13 +172,20 @@ test("?tab= 選開場那一格（右上角連結與 ?tab=recover 都靠它）", 
   assert.deepStrictEqual(junk.visiblePanels(), ["panel-login"], "?tab= 不認識就回登入");
 });
 
-test("分頁切換：點註冊只显示註冊", async function () {
-  const a = loadAccount({});
+test("分頁切換更新 tab，保留 next，重新整理後維持選擇", async function () {
+  const a = loadAccount({ search: "?tab=signup&next=%2Fstock-analysis%2F" });
   await a.flush();
-  a.tabEls[1].dispatch("click");
-  assert.deepStrictEqual(a.visiblePanels(), ["panel-signup"]);
   a.tabEls[0].dispatch("click");
   assert.deepStrictEqual(a.visiblePanels(), ["panel-login"]);
+  assert.strictEqual(a.sandbox.location.search, "?tab=signin&next=%2Fstock-analysis%2F");
+
+  const reloaded = loadAccount({ search: a.sandbox.location.search });
+  await reloaded.flush();
+  assert.deepStrictEqual(reloaded.visiblePanels(), ["panel-login"]);
+
+  a.tabEls[1].dispatch("click");
+  assert.deepStrictEqual(a.visiblePanels(), ["panel-signup"]);
+  assert.strictEqual(a.sandbox.location.search, "?tab=signup&next=%2Fstock-analysis%2F");
 });
 
 // 2026-11-30 使用者裁決：忘記密碼放進登入表單（Sign in 送出鈕右邊），分頁列只剩兩格
