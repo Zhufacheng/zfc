@@ -2,8 +2,8 @@ name: Update stock data
 
 on:
   schedule:
-    # 07:05 UTC = 台北 15:05，週一～週五（台股 14:35 收盤後 30 分鐘）
-    - cron: "5 7 * * 1-5"
+    # 05:40 UTC = 台北 13:40，週一～週五（台股 13:30 收盤後 10 分鐘）
+    - cron: "40 5 * * 1-5"
   # 手動觸發：Actions 頁 → Update stock data → Run workflow
   workflow_dispatch: {}
 

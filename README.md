@@ -138,7 +138,7 @@ data/
     dividend.csv     日期,現金股利,股票股利               23 列（2004-07-22 ～ 2026-08-25）
 ```
 
-- **每日自動更新（2026-12-04 定案）**：`.github/workflows/update-data.yml` 在平日盤後（台北 15:05）跑 `scripts/update-data.py`，照 `stock-list.json` 每檔全量重抓、重寫 CSV；無新數據不 commit、任一檔失敗不 commit；新增個股只要進清單檔就自動納入。也可在 GitHub Actions 頁 `Run workflow` 手動跑（SPEC 7.2）。
+- **每日自動更新（2026-12-09 調整）**：`.github/workflows/update-data.yml` 在平日 13:40（台北時間）跑 `scripts/update-data.py`，照 `stock-list.json` 每檔全量重抓、重寫 CSV；無新數據不 commit、任一檔失敗不 commit；新增個股只要進清單檔就自動納入。也可在 GitHub Actions 頁 `Run workflow` 手動跑（SPEC 7.2）。
 - **每日顆粒度、只存收盤一欄**（2026-12-01 定案，理由是歷史股價趨勢圖要在網頁上畫）。
 - **CSV 裡不寫 `來源`／`取得日期`**（2026-12-01 定案）：整檔同一來源，逐列重複要多付 2.7 倍 raw 換不到東西。溯源看 git 的 commit 時間與 diff，來源記在本檔與 SPEC 7.1。
 - 一檔的**實際傳輸量**：`price.csv` **115 KB**、`dividend.csv` 798 B。**Pages 不壓縮 `text/csv`**（實測 `content-encoding` 為空），所以 gzip 數字在這裡不代表落量；同內容副檔名改 `.txt` 就會走 brotli，降到 **25.1 KB**（要拍：`.csv` 還是 `.txt`，見 SPEC 7.1）。对比組：整站 HTML＋CSS＋JS 壓縮後共 13.9 KB。

@@ -226,13 +226,13 @@ data/
 
 ### 7.2 每日自動更新（GitHub Actions，2026-12-04 定案）
 
-使用者問「有開盤就有新的值，如何自動更新」→ 裁決走 **GitHub Actions**、**平日盤後 15:05（台北）**。
+使用者問「有開盤就有新的值，如何自動更新」→ 裁決走 **GitHub Actions**、**平日盤後 13:40（台北，2026-12-09 調整）**。
 
-- **觸發**：`.github/workflows/update-data.yml`，`schedule: cron "5 7 * * 1-5"`（UTC）＝ 台北週一～五 **15:05**（14:35 收盤後 30 分鐘）；另有 `workflow_dispatch`（Actions 頁 Run workflow 手動跑）。
+- **觸發**：`.github/workflows/update-data.yml`，`schedule: cron "40 5 * * 1-5"`（UTC）＝ 台北週一～五 **13:40**（13:30 收盤後 10 分鐘）；另有 `workflow_dispatch`（Actions 頁 Run workflow 手動跑）。
 - **腳本** `scripts/update-data.py`（python3 標準庫、零依賴；照工具腳本慣例：頂端最低需求＋CONFIG 區、參數全走變數）：照 `data/stock-list.json` 每檔從 Yahoo **全量重抓**股價＋股利（7.1 同一套端點與解析管線，含 429 退避），重寫 `data/<code>_<name>/` 兩份 CSV。
 - **語意（結掉 7.1 掛未決的「更新腳本對盤中／當天要覆蓋還是跳過」）**：
   - **全量重抓、非增量**：錯過的日子下次跑自動補上（backfill）；
-  - **覆蓋當天**：排程跑在 15:05 → 末列＝當日收盤；「資料品質五條」第 3 條（末列是盤中報價）只套在盤中手動抓的情况；
+  - **覆蓋當天**：排程設定在 13:40 → 來源公布後，末列才會是當日收盤；「資料品質五條」第 3 條（末列是盤中報價）只套在盤中手動抓的情况；
   - **無新數據＝檔案無 diff＝不 commit**（非交易日 no-op）；
   - **任一檔失敗 → 整個 workflow 紅、不 commit**（all-or-nothing，隔天再補）；
   - **新增個股自動納入**：腳本照 `stock-list.json` 實讀，資料夾＋清單同一 commit 的現慣例不用改。
@@ -1042,7 +1042,7 @@ alter table public.watchlist enable row level security;
 
 - **位置**：清單每列**檢視模式**（非編輯）＝名稱連結右邊 `收盤價  日期`（例 `2,145  2026-12-04`）；**編輯模式不顯示**（照他原話「還沒進入edit狀態的時候」，編輯列＝名稱＋Remove＋把手）。
 - **資料源**：新增 `data/latest.json`（約 0.6 KB，`code → {date, close}`，一次 fetch 全部股票）——**不是**前端逐檔抓全量 price.csv（2330 一檔 115 KB，21 檔 >2 MB，手機負擔不起）；內容＝各股 price.csv 末列。
-- **同步**：`scripts/update-data.py`（每日台北 15:05／手動 Actions job）21 檔**全部成功**才重寫 latest.json；任一檔失敗 exit 1 不 commit，舊 latest.json 保留（跟 price.csv 永遠同源同步）。首份由 repo 現成 price.csv 生成。
+- **同步**：`scripts/update-data.py`（平日台北 13:40／手動 Actions job）21 檔**全部成功**才重寫 latest.json；任一檔失敗 exit 1 不 commit，舊 latest.json 保留（跟 price.csv 永遠同源同步）。首份由 repo 現成 price.csv 生成。
 - **顯示值語意**：＝库里最新一個交易日收盤（平日收盤後 30 分鐘更新；週末／假日是最近交易日）。
 - **fallback**：latest.json 拿不到、或清單裡有库里沒有的代碼 → 該列只顯示名稱、不報錯（展示用，清單功能不依賴它）。
 
