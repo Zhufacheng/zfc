@@ -50,6 +50,23 @@ def listed_closes(today):
             if (amount := positive(row[close_col])) is not None}
 
 
+def taiex_history(today):
+    start = today - dt.timedelta(days=14)
+    months = {start.replace(day=1), today.replace(day=1)}
+    closes = {}
+    for month in sorted(months):
+        payload = get_json(f"{TWSE}/TAIEX/MI_5MINS_HIST?date={month:%Y%m%d}&response=json")
+        if "沒有符合條件的資料" in payload.get("stat", ""):
+            continue
+        date_col = payload["fields"].index("日期")
+        close_col = payload["fields"].index("收盤指數")
+        for row in payload["data"]:
+            date, close = roc_date(row[date_col]), positive(row[close_col])
+            if start <= date <= today and close:
+                closes[date] = close
+    return closes
+
+
 def tpex_closes(market):
     rows = get_json(f"{TPEX}/openapi/v1/" + {
         "tpex": "tpex_mainboard_quotes",
@@ -179,15 +196,17 @@ def latest_close(rows):
 def main():
     stocks = json.loads((DATA / "stock-list.json").read_text(encoding="utf-8"))
     today = dt.datetime.now(TAIPEI).date()
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=5) as pool:
         sources = {
             "twse": pool.submit(listed_closes, today),
             "tpex": pool.submit(tpex_closes, "tpex"),
             "emerging": pool.submit(tpex_closes, "emerging"),
         }
         events = pool.submit(dividends, today, today - dt.timedelta(days=30))
+        taiex = pool.submit(taiex_history, today)
         quotes = {market: result.result() for market, result in sources.items()}
         event_rows = events.result()
+        index_prices = taiex.result()
 
     emerging_prices = {}
     if not any(date == today for date, _ in quotes["emerging"].values()):
@@ -213,7 +232,7 @@ def main():
         folder = DATA / f"{code}_{name}"
         price_file = folder / "price.csv"
         prices = read_rows(price_file)
-        history = emerging_prices.get(code, {}).copy()
+        history = index_prices.copy() if code == "TAIEX" else emerging_prices.get(code, {}).copy()
         quote = quotes[market].get(code)
         if quote:
             history[quote[0]] = quote[1]

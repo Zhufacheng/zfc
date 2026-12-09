@@ -2766,5 +2766,6 @@
   {"code": "9957", "name": "燁聯", "market": "emerging", "kind": "stock", "listed": "2003-01-03"},
   {"code": "9958", "name": "世紀鋼", "market": "twse", "kind": "stock", "listed": "2008-03-12"},
   {"code": "9960", "name": "邁達康", "market": "tpex", "kind": "stock", "listed": "2004-12-06"},
-  {"code": "9962", "name": "有益", "market": "tpex", "kind": "stock", "listed": "2006-07-10"}
+  {"code": "9962", "name": "有益", "market": "tpex", "kind": "stock", "listed": "2006-07-10"},
+  {"code": "TAIEX", "name": "加權指數", "market": "twse", "kind": "index", "listed": "2009-01-05"}
 ]

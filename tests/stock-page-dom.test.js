@@ -28,7 +28,8 @@ const NAMES = {
   "2344": "華邦電", "2345": "智邦", "2379": "瑞昱", "2383": "台光電", "2408": "南亞科",
   "2449": "京元電子", "2454": "聯發科", "2603": "長榮", "2610": "華航", "2617": "台航",
   "2880": "華南金", "2881": "富邦金", "2882": "國泰金", "2884": "玉山金", "2885": "元大金",
-  "2892": "第一金", "3034": "聯詠", "3037": "欣興", "3711": "日月光投控", "5534": "長虹"
+  "2892": "第一金", "3034": "聯詠", "3037": "欣興", "3711": "日月光投控", "5534": "長虹",
+  "TAIEX": "加權指數"
 };
 
 function readScript(rel) { return fs.readFileSync(path.join(REPO, rel), "utf-8"); }
@@ -383,10 +384,12 @@ test("2026-12-07 加 0050 元大台灣50：代碼＋中文名、預設視窗點�
   }
 });
 
-test("加權指數已從個股及 ETF 名單移除", async function () {
+test("TAIEX 可開啟走勢圖並顯示最新收盤", async function () {
   const p = loadPage({ search: "?code=TAIEX" });
   await p.flush();
-  assert.match(p.els["stock-note"].textContent, /not in the database/);
+  assert.strictEqual(p.els["stock-title"].textContent, "TAIEX 加權指數");
+  assert.ok(countPoints(p) > 0);
+  assert.ok(p.els["chart-note"].textContent.startsWith(latestSeg(LATEST.TAIEX)));
 });
 
 test("滾輪縮放：Reset 回全範圍後縮放進（點數變少）、同錨點放大回全範圍", async function () {
