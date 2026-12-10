@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My profile</title>
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <h1><a href="/">zhufacheng</a></h1>
+  <a href="/stock-analysis/">Stock analysis</a>
+</header>
+<main class="card">
+  <h2>My profile</h2>
+  <form id="profile-form" hidden>
+    <label>Email
+      <input id="profile-email" type="email" readonly>
+    </label>
+    <label>Display name
+      <input id="profile-name" type="text" maxlength="60" autocomplete="nickname">
+    </label>
+    <label>Bio
+      <textarea id="profile-bio" maxlength="300" rows="4"></textarea>
+    </label>
+    <button type="submit" id="profile-save">Save</button>
+  </form>
+  <p id="msg" class="msg" role="status">Loading profile…</p>
+  <a id="profile-signin" href="/account/?tab=signin&amp;next=%2Fprofile%2F" hidden>Sign in</a>
+</main>
+<script src="/config.js"></script>
+<script src="/config.local.js"></script>
+<script src="/js/auth-api.js"></script>
+<script src="/js/profile.js"></script>
+</body>
+</html>

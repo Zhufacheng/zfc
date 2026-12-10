@@ -88,6 +88,10 @@
         return request("GET", AUTH + "/user", { token: accessToken });
       },
 
+      updateProfile: function (accessToken, fields) {
+        return request("PUT", AUTH + "/user", { token: accessToken, body: { data: fields } });
+      },
+
       // 實測：204 無 body，且**服务端撤銷 session**（舊 access token 立刻 403 session_not_found）
       // → 呼叫端順序要「先清本地、再打這個」（SPEC 10.7 定案）
       logout: function (accessToken) {

@@ -32,6 +32,7 @@ h1 a { color: inherit; text-decoration: none; }  /* stock-analysis 那頁的標�
 /* 15.27：email 與 Sign out 垂直居中——.row 預設 align-items:stretch 讓 email 文字貼著列頂，
    看起來比按鈕中間高；center 之後 email 視覺中心＝按鈕中心（首頁／工具頁同一組元件一起生效） */
 #auth-user { align-items: center; }
+#who-text { color: inherit; overflow-wrap: anywhere; }
 
 .card {
   background: #fff;
@@ -55,7 +56,7 @@ h1 a { color: inherit; text-decoration: none; }  /* stock-analysis 那頁的標�
 .row .tab { border-radius: 6px; padding: .45rem 1rem; }
 
 label { display: block; margin-bottom: .75rem; font-size: .9rem; }
-input {
+input, textarea {
   display: block;
   width: 100%;
   margin-top: .25rem;
@@ -67,7 +68,8 @@ input {
   border: 1px solid var(--line);
   border-radius: 6px;
 }
-input:focus { outline: 2px solid #7aa7ff; outline-offset: 1px; }
+textarea { resize: vertical; }
+input:focus, textarea:focus { outline: 2px solid #7aa7ff; outline-offset: 1px; }
 
 /* .btn 給「連結長的按鈕」用（右上角那兩顆是 <a>，不是 <button>，因為點了要換頁）
    → 外觀必須跟真按鈕一樣，否則同一排會兩樣。 */
