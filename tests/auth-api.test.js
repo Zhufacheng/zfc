@@ -116,3 +116,12 @@ test("登入後變更密碼會帶目前密碼，且只送密碼欄位", async ()
     current_password: "Old!2026pw"
   });
 });
+
+test("帳號列優先顯示名稱，空白或缺少名稱則顯示登入 email", () => {
+  const user = { email: "a@b.c", user_metadata: { display_name: "  台股投資人  " } };
+  assert.equal(StockAuth.accountLabel(user), "台股投資人");
+  user.user_metadata.display_name = "  ";
+  assert.equal(StockAuth.accountLabel(user), "a@b.c");
+  delete user.user_metadata;
+  assert.equal(StockAuth.accountLabel(user), "a@b.c");
+});

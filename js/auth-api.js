@@ -24,6 +24,11 @@
     return session.expires_at - (skewSeconds === undefined ? 0 : skewSeconds) <= Math.floor(Date.now() / 1000);
   }
 
+  function accountLabel(user) {
+    const name = user.user_metadata?.display_name;
+    return (typeof name === "string" && name.trim()) || user.email || "";
+  }
+
   // 工廠函式：測試時塞假 fetch，前端塞真 fetch
   function makeClient(cfg, fetchImpl) {
     const fetchFn = fetchImpl ? fetchImpl : global.fetch.bind(global);
@@ -116,6 +121,6 @@
     };
   }
 
-  global.StockAuth = { makeClient: makeClient, toSession: toSession, isExpired: isExpired };
+  global.StockAuth = { makeClient: makeClient, toSession: toSession, isExpired: isExpired, accountLabel: accountLabel };
   if (typeof module !== "undefined" && module.exports) module.exports = global.StockAuth;
 })(typeof globalThis !== "undefined" ? globalThis : this);

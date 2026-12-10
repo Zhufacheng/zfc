@@ -92,7 +92,7 @@
     const metadata = user.user_metadata || {};
     owner = { id: user.id, token: session.access_token };
     email.defaultValue = user.email || "";
-    userLabel.textContent = email.defaultValue;
+    userLabel.textContent = auth.accountLabel(user);
     userBar.hidden = false;
     name.defaultValue = typeof metadata.display_name === "string" ? metadata.display_name : "";
     bio.defaultValue = typeof metadata.bio === "string" ? metadata.bio : "";
@@ -140,6 +140,7 @@
       name.defaultValue = fields.display_name;
       bio.defaultValue = fields.bio;
       form.reset();
+      userLabel.textContent = fields.display_name || email.defaultValue;
       status("Profile saved.", "ok");
     } catch (error) {
       status("Could not save your profile. Please try again.", "err");

@@ -105,7 +105,7 @@
     setSignedIn(true);
     return client.whoami(session.access_token).then(function (r) {
       if (!r.ok) { clearSession(); setSignedIn(false); msg(failText(r), "err"); return; }
-      $("who-text").textContent = r.data.email;
+      $("who-text").textContent = globalThis.StockAuth.accountLabel(r.data);
     });
   }
 

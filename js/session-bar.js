@@ -47,7 +47,7 @@
         msg(r.status === 403 ? "Please sign in again." : "Cannot reach Supabase.", "err");
         return;
       }
-      $("who-text").textContent = r.data.email;
+      $("who-text").textContent = globalThis.StockAuth.accountLabel(r.data);
     });
   }
 
@@ -73,16 +73,23 @@
 
   if (forwardEmailLink()) return;
 
-  const s = loadSession();
-  if (!s) { setSignedIn(false); return; }
-  // access token 只有 3600 秒（實測）→ 過期先刷新；refresh 會換新 refresh_token，必須寫回
-  if (globalThis.StockAuth.isExpired(s, cfg.refresh_skew_seconds)) {
-    client.refresh(s.refresh_token).then(function (r) {
-      if (!r.ok || !r.session) { clearSession(); setSignedIn(false); notifySessionCleared(); msg("Session expired. Please sign in again.", "err"); return; }
-      saveSession(r.session);
-      showWho(r.session);
-    });
-  } else {
-    showWho(s);
+  function renderSession() {
+    const s = loadSession();
+    if (!s) { setSignedIn(false); return; }
+    // access token 只有 3600 秒（實測）→ 過期先刷新；refresh 會換新 refresh_token，必須寫回
+    if (globalThis.StockAuth.isExpired(s, cfg.refresh_skew_seconds)) {
+      client.refresh(s.refresh_token).then(function (r) {
+        if (!r.ok || !r.session) { clearSession(); setSignedIn(false); notifySessionCleared(); msg("Session expired. Please sign in again.", "err"); return; }
+        saveSession(r.session);
+        showWho(r.session);
+      });
+    } else {
+      showWho(s);
+    }
   }
+
+  renderSession();
+  window.addEventListener("pageshow", function (event) {
+    if (event.persisted) renderSession();
+  });
 })();
