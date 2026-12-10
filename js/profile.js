@@ -10,6 +10,7 @@
   const name = document.getElementById("profile-name");
   const bio = document.getElementById("profile-bio");
   const save = document.getElementById("profile-save");
+  const cancel = document.getElementById("profile-cancel");
   const signIn = document.getElementById("profile-signin");
   const userBar = document.getElementById("auth-user");
   const userLabel = document.getElementById("who-text");
@@ -37,7 +38,8 @@
     form.hidden = true;
     userBar.hidden = true;
     userLabel.textContent = "";
-    email.value = name.value = bio.value = "";
+    email.defaultValue = name.defaultValue = bio.defaultValue = "";
+    form.reset();
     signIn.hidden = false;
     status("Sign in to view your profile.");
   }
@@ -83,11 +85,12 @@
     const user = result.data;
     const metadata = user.user_metadata || {};
     owner = { id: user.id, token: session.access_token };
-    email.value = user.email || "";
-    userLabel.textContent = email.value;
+    email.defaultValue = user.email || "";
+    userLabel.textContent = email.defaultValue;
     userBar.hidden = false;
-    name.value = typeof metadata.display_name === "string" ? metadata.display_name : "";
-    bio.value = typeof metadata.bio === "string" ? metadata.bio : "";
+    name.defaultValue = typeof metadata.display_name === "string" ? metadata.display_name : "";
+    bio.defaultValue = typeof metadata.bio === "string" ? metadata.bio : "";
+    form.reset();
     form.hidden = false;
     status("");
   }
@@ -106,13 +109,17 @@
            result.ok ? "ok" : "err");
   });
 
+  form.addEventListener("reset", function () {
+    if (owner) status("");
+  });
+
   form.addEventListener("submit", async function (event) {
     event.preventDefault();
     if (save.disabled) return;
     const saved = readSession();
     if (!owner || !matchesOwner(saved)) { showSignIn(); return; }
     const fields = { display_name: name.value.trim(), bio: bio.value.trim() };
-    save.disabled = name.disabled = bio.disabled = true;
+    save.disabled = cancel.disabled = name.disabled = bio.disabled = true;
     status("Saving…");
     try {
       const session = await refreshSession(saved);
@@ -123,13 +130,14 @@
         handleFailure(result, session, "Could not save your profile. Please try again.");
         return;
       }
-      name.value = fields.display_name;
-      bio.value = fields.bio;
+      name.defaultValue = fields.display_name;
+      bio.defaultValue = fields.bio;
+      form.reset();
       status("Profile saved.", "ok");
     } catch (error) {
       status("Could not save your profile. Please try again.", "err");
     } finally {
-      save.disabled = name.disabled = bio.disabled = false;
+      save.disabled = cancel.disabled = name.disabled = bio.disabled = false;
     }
   });
 

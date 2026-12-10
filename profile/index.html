@@ -27,7 +27,10 @@
     <label>Bio
       <textarea id="profile-bio" maxlength="300" rows="4"></textarea>
     </label>
-    <button type="submit" id="profile-save">Save</button>
+    <div class="row">
+      <button type="submit" id="profile-save">Save</button>
+      <button type="reset" id="profile-cancel">Cancel</button>
+    </div>
   </form>
   <p id="msg" class="msg" role="status">Loading profile…</p>
   <a id="profile-signin" href="/account/?tab=signin&amp;next=%2Fprofile%2F" hidden>Sign in</a>
