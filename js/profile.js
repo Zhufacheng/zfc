@@ -11,6 +11,8 @@
   const bio = document.getElementById("profile-bio");
   const save = document.getElementById("profile-save");
   const signIn = document.getElementById("profile-signin");
+  const userBar = document.getElementById("auth-user");
+  const userLabel = document.getElementById("who-text");
   const message = document.getElementById("msg");
   let owner;
 
@@ -33,6 +35,8 @@
   function showSignIn() {
     owner = null;
     form.hidden = true;
+    userBar.hidden = true;
+    userLabel.textContent = "";
     email.value = name.value = bio.value = "";
     signIn.hidden = false;
     status("Sign in to view your profile.");
@@ -80,6 +84,8 @@
     const metadata = user.user_metadata || {};
     owner = { id: user.id, token: session.access_token };
     email.value = user.email || "";
+    userLabel.textContent = email.value;
+    userBar.hidden = false;
     name.value = typeof metadata.display_name === "string" ? metadata.display_name : "";
     bio.value = typeof metadata.bio === "string" ? metadata.bio : "";
     form.hidden = false;
@@ -88,6 +94,16 @@
 
   window.addEventListener("storage", function (event) {
     if (owner && (event.key === key || event.key === null) && !matchesOwner(readSession())) showSignIn();
+  });
+
+  document.getElementById("btn-logout").addEventListener("click", async function () {
+    const session = readSession();
+    if (!owner || !matchesOwner(session)) { showSignIn(); return; }
+    localStorage.removeItem(key);
+    showSignIn();
+    const result = await client.logout(session.access_token);
+    status(result.ok ? "Signed out." : "Signed out on this device. Could not reach the server.",
+           result.ok ? "ok" : "err");
   });
 
   form.addEventListener("submit", async function (event) {

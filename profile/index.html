@@ -9,14 +9,18 @@
 <body>
 <header class="topbar">
   <h1><a href="/">zhufacheng</a></h1>
-  <a href="/stock-analysis/">Stock analysis</a>
+  <div class="row" id="auth-user" hidden>
+    <a id="who-text" href="/profile/" aria-current="page"></a>
+    <button type="button" id="btn-logout">Sign out</button>
+  </div>
 </header>
 <main class="card">
   <h2>My profile</h2>
   <form id="profile-form" hidden>
     <label>Email
-      <input id="profile-email" type="email" readonly>
+      <input id="profile-email" type="email" readonly aria-describedby="profile-email-hint">
     </label>
+    <p class="hint" id="profile-email-hint">Your sign-in email cannot be changed.</p>
     <label>Display name
       <input id="profile-name" type="text" maxlength="60" autocomplete="nickname">
     </label>
