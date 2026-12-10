@@ -231,6 +231,17 @@ test("登入成功沒帶 next 時跳回首頁", async function () {
   assert.deepStrictEqual(a.replaced, ["/"], "預設回首页");
 });
 
+test("從未登入的個人資料頁前往登入，成功後回首頁", async function () {
+  const profile = readScript("profile/index.html");
+  const href = profile.match(/id="profile-signin" href="([^"]+)"/)[1].replace(/&amp;/g, "&");
+  const a = loadAccount({ search: new URL(href, "https://zhufacheng.com").search });
+  await a.flush();
+  a.els["form-login"]._fields = [["email", "a@b.c"], ["password", "secret"]];
+  a.els["form-login"].dispatch("submit");
+  await a.flush();
+  assert.deepStrictEqual(a.replaced, ["/"]);
+});
+
 test("?next= 只認站內路徑：//evil.com 不會被拿去跳外部", async function () {
   const a = loadAccount({ search: "?next=%2F%2Fevil.com" });
   await a.flush();
