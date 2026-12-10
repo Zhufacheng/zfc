@@ -8,7 +8,6 @@
   const form = document.getElementById("profile-form");
   const email = document.getElementById("profile-email");
   const name = document.getElementById("profile-name");
-  const bio = document.getElementById("profile-bio");
   const save = document.getElementById("profile-save");
   const cancel = document.getElementById("profile-cancel");
   const signIn = document.getElementById("profile-signin");
@@ -44,7 +43,7 @@
     passwordPanel.hidden = true;
     passwordPanel.open = false;
     passwordForm.reset();
-    email.defaultValue = name.defaultValue = bio.defaultValue = "";
+    email.defaultValue = name.defaultValue = "";
     form.reset();
     signIn.hidden = false;
     status("Sign in to view your profile.");
@@ -95,7 +94,6 @@
     userLabel.textContent = auth.accountLabel(user);
     userBar.hidden = false;
     name.defaultValue = typeof metadata.display_name === "string" ? metadata.display_name : "";
-    bio.defaultValue = typeof metadata.bio === "string" ? metadata.bio : "";
     form.reset();
     form.hidden = false;
     passwordPanel.hidden = false;
@@ -125,27 +123,26 @@
     if (save.disabled || passwordFields.disabled) return;
     const saved = readSession();
     if (!owner || !matchesOwner(saved)) { showSignIn(); return; }
-    const fields = { display_name: name.value.trim(), bio: bio.value.trim() };
-    save.disabled = cancel.disabled = name.disabled = bio.disabled = true;
+    const displayName = name.value.trim();
+    save.disabled = cancel.disabled = name.disabled = true;
     status("Saving…");
     try {
       const session = await refreshSession(saved);
       if (!session || !owner) return;
-      const result = await client.updateProfile(session.access_token, fields);
+      const result = await client.updateProfile(session.access_token, { display_name: displayName });
       if (!owner || !matchesOwner(readSession())) { showSignIn(); return; }
       if (!result.ok) {
         handleFailure(result, session, "Could not save your profile. Please try again.");
         return;
       }
-      name.defaultValue = fields.display_name;
-      bio.defaultValue = fields.bio;
+      name.defaultValue = displayName;
       form.reset();
-      userLabel.textContent = fields.display_name || email.defaultValue;
+      userLabel.textContent = displayName || email.defaultValue;
       status("Profile saved.", "ok");
     } catch (error) {
       status("Could not save your profile. Please try again.", "err");
     } finally {
-      save.disabled = cancel.disabled = name.disabled = bio.disabled = false;
+      save.disabled = cancel.disabled = name.disabled = false;
     }
   });
 
