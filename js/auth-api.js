@@ -103,9 +103,12 @@
         return request("POST", AUTH + "/recover", { body: { email: email } });
       },
 
-      // 點信回來後用 URL 帶的 access_token 改密碼（GoTrue 的標準流程：更新 user 就是改密碼）
-      updatePassword: function (accessToken, newPassword) {
-        return request("PUT", AUTH + "/user", { token: accessToken, body: { password: newPassword } });
+      // 重設密碼只有 recovery token，登入中變更密碼則可附目前的密碼。
+      updatePassword: function (accessToken, newPassword, currentPassword) {
+        return request("PUT", AUTH + "/user", {
+          token: accessToken,
+          body: { password: newPassword, current_password: currentPassword }
+        });
       },
 
       // 給測試用：直接暴露低層請求

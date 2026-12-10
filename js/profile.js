@@ -15,6 +15,9 @@
   const userBar = document.getElementById("auth-user");
   const userLabel = document.getElementById("who-text");
   const message = document.getElementById("msg");
+  const passwordPanel = document.getElementById("profile-password");
+  const passwordForm = document.getElementById("password-form");
+  const passwordFields = document.getElementById("password-fields");
   let owner;
 
   function status(text, kind) {
@@ -38,6 +41,9 @@
     form.hidden = true;
     userBar.hidden = true;
     userLabel.textContent = "";
+    passwordPanel.hidden = true;
+    passwordPanel.open = false;
+    passwordForm.reset();
     email.defaultValue = name.defaultValue = bio.defaultValue = "";
     form.reset();
     signIn.hidden = false;
@@ -92,6 +98,7 @@
     bio.defaultValue = typeof metadata.bio === "string" ? metadata.bio : "";
     form.reset();
     form.hidden = false;
+    passwordPanel.hidden = false;
     status("");
   }
 
@@ -115,7 +122,7 @@
 
   form.addEventListener("submit", async function (event) {
     event.preventDefault();
-    if (save.disabled) return;
+    if (save.disabled || passwordFields.disabled) return;
     const saved = readSession();
     if (!owner || !matchesOwner(saved)) { showSignIn(); return; }
     const fields = { display_name: name.value.trim(), bio: bio.value.trim() };
@@ -138,6 +145,56 @@
       status("Could not save your profile. Please try again.", "err");
     } finally {
       save.disabled = cancel.disabled = name.disabled = bio.disabled = false;
+    }
+  });
+
+  passwordForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    if (save.disabled || passwordFields.disabled) return;
+    if (!owner || !matchesOwner(readSession())) { showSignIn(); return; }
+    const fields = passwordForm.elements;
+    const current = fields.current_password.value;
+    const next = fields.new_password.value;
+    if (next.length < cfg.min_password_length) {
+      status("New password must be at least " + cfg.min_password_length + " characters.", "err");
+      return;
+    }
+    if (next !== fields.confirm_password.value) {
+      status("New passwords do not match.", "err");
+      return;
+    }
+    if (next === current) {
+      status("Choose a different new password.", "err");
+      return;
+    }
+
+    const user = owner;
+    passwordFields.disabled = true;
+    status("Updating password…");
+    try {
+      // 以目前密碼重新登入，取得同一使用者的新 session 後才變更密碼。
+      const verified = await client.login(email.value, current);
+      if (owner !== user || !matchesOwner(readSession())) return;
+      if (!verified.ok || verified.session?.user_id !== user.id) {
+        const wrong = verified.error_code === "invalid_credentials";
+        status(wrong ? "Current password is incorrect." : "Could not verify your current password.", "err");
+        return;
+      }
+      const session = verified.session;
+      localStorage.setItem(key, JSON.stringify(session));
+      user.token = session.access_token;
+      const result = await client.updatePassword(session.access_token, next, current);
+      if (owner !== user || !matchesOwner(readSession())) return;
+      if (!result.ok) {
+        handleFailure(result, session, result.msg || "Could not update your password. Please try again.");
+        return;
+      }
+      passwordForm.reset();
+      status("Password updated.", "ok");
+    } catch (error) {
+      if (owner === user) status("Could not update your password. Please try again.", "err");
+    } finally {
+      passwordFields.disabled = false;
     }
   });
 

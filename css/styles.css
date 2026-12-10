@@ -72,6 +72,9 @@ textarea { resize: vertical; }
 input:focus, textarea:focus { outline: 2px solid #7aa7ff; outline-offset: 1px; }
 #profile-email[readonly] { background: #eee; color: #555; }
 #profile-email-hint { margin: -.5rem 0 .75rem; }
+#profile-password { margin-top: 1rem; }
+#profile-password summary { cursor: pointer; }
+#password-fields { border: 0; margin: .75rem 0 0; padding: 0; min-width: 0; }
 
 /* .btn 給「連結長的按鈕」用（右上角那兩顆是 <a>，不是 <button>，因為點了要換頁）
    → 外觀必須跟真按鈕一樣，否則同一排會兩樣。 */

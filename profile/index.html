@@ -32,6 +32,23 @@
       <button type="reset" id="profile-cancel">Cancel</button>
     </div>
   </form>
+  <details id="profile-password" hidden>
+    <summary>Change password</summary>
+    <form id="password-form" method="post">
+      <fieldset id="password-fields">
+        <label>Current password
+          <input type="password" name="current_password" autocomplete="current-password" required>
+        </label>
+        <label>New password
+          <input type="password" name="new_password" autocomplete="new-password" required>
+        </label>
+        <label>Confirm new password
+          <input type="password" name="confirm_password" autocomplete="new-password" required>
+        </label>
+        <button type="submit">Update password</button>
+      </fieldset>
+    </form>
+  </details>
   <p id="msg" class="msg" role="status">Loading profile…</p>
   <a id="profile-signin" href="/account/?tab=signin&amp;next=%2Fprofile%2F" hidden>Sign in</a>
 </main>

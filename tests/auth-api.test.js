@@ -107,3 +107,12 @@ test("updatePassword：點信回來後用 PUT /auth/v1/user 帶新密碼", async
   assert.deepEqual(JSON.parse(f.calls[0].init.body), { password: "New!2026pw" });
   assert.equal(f.calls[0].init.headers.Authorization, "Bearer A");
 });
+
+test("登入後變更密碼會帶目前密碼，且只送密碼欄位", async () => {
+  const f = fakeFetch(() => ({ status: 200, body: { id: "u1" } }));
+  await StockAuth.makeClient(CFG, f).updatePassword("A", "New!2026pw", "Old!2026pw");
+  assert.deepEqual(JSON.parse(f.calls[0].init.body), {
+    password: "New!2026pw",
+    current_password: "Old!2026pw"
+  });
+});
