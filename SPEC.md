@@ -229,7 +229,7 @@ data/
 - **涵蓋範圍（2026-12-09）**：依 [證交所上市名錄](https://isin.twse.com.tw/isin/C_public.jsp?strMode=2)、[櫃買中心上櫃名錄](https://isin.twse.com.tw/isin/C_public.jsp?strMode=4)及[興櫃名錄](https://isin.twse.com.tw/isin/C_public.jsp?strMode=5)，收錄普通股、特別股及 ETF。大盤另收錄台灣加權指數（TAIEX）。排除其他指數、權證、ETN、存託憑證、REIT、已下市櫃及尚未掛牌商品。
 - **回補範圍**：上市與上櫃標的的新增日線主要取自 [2026-12-08 版公開日 K 資料包](https://github.com/nanachi1212/TWstockfor_tick-stock-panel/releases/tag/data-daily-2026-12-08)，涵蓋 2024-01-02 起可取得的資料。興櫃歷史行情取自 FinMind 與櫃買中心個股月報，欄位為每日成交均價。少數特別股由 Yahoo 股價歷史補入，原有標的保留既有歷史。
 - **股利**：上市初始回補使用證交所 TWT49U 純除息列。上櫃與興櫃使用櫃買中心除權息計算結果及預告表。日常更新另讀取上市除權息明細表，區分現金股利、無償配股與現金增資。回補範圍依來源而異，上市歷史的混合除權息及純配股尚未完整補齊。
-- **排程**：`.github/workflows/update-data.yml` 於平日 13:40（台北時間）啟動 `scripts/update-data.py`，也可手動執行。上市與上櫃讀官方收盤快照，加權指數讀證交所歷史月報並回補最近 14 天，興櫃若當日行情未定稿則用官方月報更新近期已收盤交易日。CSV 依交易日合併，`latest.json` 由各檔最後兩筆價格生成。取得資料失敗時，Actions 不提交該次執行結果。
+- **排程**：排程主機的 systemd timer 於平日 15:30（台北時間）啟動。GitHub Actions 保留手動執行。上市、上櫃、興櫃收市行情與加權指數均取得當日資料後才發布。興櫃使用櫃買中心收市後的成交均價。CSV 依交易日合併，`latest.json` 由各檔最後兩筆價格生成。
 
 ## 8. 要使用者取得的欄位清單（2026-11-27 開單）
 

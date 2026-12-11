@@ -12,7 +12,7 @@
 
 ## 資料更新
 
-收盤與股利資料由 GitHub Actions 在週一至週五台北時間 13:40 排程更新。想確認最新一班是否完成，可查看 [更新紀錄](https://github.com/Zhufacheng/zfc/actions/workflows/update-data.yml)。
+收盤與股利資料由排程主機在週一至週五台北時間 15:30 開始更新。上市、上櫃、興櫃及加權指數的當日行情到齊後，整批提交到 GitHub。可查看 [資料提交紀錄](https://github.com/Zhufacheng/zfc/commits/main/data) 或手動執行 [Update stock data](https://github.com/Zhufacheng/zfc/actions/workflows/update-data.yml)。
 
 ## 本機開發
 

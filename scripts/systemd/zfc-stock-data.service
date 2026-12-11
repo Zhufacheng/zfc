@@ -1,0 +1,11 @@
+[Unit]
+Description=Publish the ZFC stock data batch
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/zfc-stock-data
+Environment=GIT_TERMINAL_PROMPT=0
+TimeoutStartSec=15min
+ExecCondition=/bin/sh -c 'case "$$(TZ=Asia/Taipei date +%%u-%%H:%%M)" in [1-5]-15:30) exit 0;; *) exit 1;; esac'
+ExecStart=/usr/bin/git pull --ff-only --quiet origin main
+ExecStart=/bin/bash scripts/publish-stock-data.sh

@@ -44,6 +44,8 @@ def listed_closes(today):
         return {}
     table = next(table for table in payload["tables"] if "證券代號" in table.get("fields", []))
     date = dt.datetime.strptime(payload["date"], "%Y%m%d").date()
+    if date != today:
+        raise ValueError(f"上市行情日期不符：要求 {today}，來源回傳 {date}")
     code_col = table["fields"].index("證券代號")
     close_col = table["fields"].index("收盤價")
     return {row[code_col]: (date, amount) for row in table["data"]
@@ -76,31 +78,14 @@ def tpex_closes(market):
         raise ValueError(f"{market}: empty quote report")
     quotes = {}
     for row in rows:
-        # 興櫃盤中行情也使用同一端點，收盤批次時間為 16:00。
-        if market == "emerging" and row["Time"] < "160000":
+        # 興櫃交易到 15:00，排除收市前的盤中統計。
+        if market == "emerging" and row["Time"] < "150000":
             continue
         field = "Average" if market == "emerging" else "Close"
         amount = positive(row[field])
         if amount is not None:
             quotes[row["SecuritiesCompanyCode"]] = (roc_date(row["Date"]), amount)
     return quotes
-
-
-def emerging_history(code, today, since):
-    # 興櫃行情到 16:00 才定稿。13:40 的排程讀官方月報補入先前交易日。
-    months = {since.replace(day=1), today.replace(day=1)}
-    history = {}
-    for month in sorted(months):
-        payload = get_json(
-            f"{TPEX}/www/zh-tw/emerging/historical?date={month:%Y/%m/%d}"
-            f"&code={code}&response=json"
-        )
-        for table in payload["tables"]:
-            for row in table.get("data", []):
-                date, average = roc_date(row[0]), positive(row[5])
-                if since <= date < today and average:
-                    history[date] = average
-    return history
 
 
 def tpex_dividends(payload, emerging=False):
@@ -208,16 +193,18 @@ def main():
         event_rows = events.result()
         index_prices = taiex.result()
 
-    emerging_prices = {}
-    if not any(date == today for date, _ in quotes["emerging"].values()):
-        history_start = today - dt.timedelta(days=7)
-        with ThreadPoolExecutor(max_workers=5) as pool:
-            pending = {
-                stock["code"]: pool.submit(emerging_history, stock["code"], today, history_start)
-                for stock in stocks
-                if stock["market"] == "emerging" and stock["listed"] < today.isoformat()
-            }
-            emerging_prices = {code: result.result() for code, result in pending.items()}
+    ready = {
+        "上市": bool(quotes["twse"]),
+        "上櫃": any(date == today for date, _ in quotes["tpex"].values()),
+        "興櫃收市行情": any(date == today for date, _ in quotes["emerging"].values()),
+        "加權指數": today in index_prices,
+    }
+    if not any(ready.values()):
+        print(f"{today} 尚無當日收盤資料，略過本次更新。")
+        return
+    missing = [market for market, available in ready.items() if not available]
+    if missing:
+        raise RuntimeError(f"{today} 尚未取得{'、'.join(missing)}，本批資料不發布。")
 
     events_by_code = {}
     for market, rows in event_rows.items():
@@ -232,9 +219,9 @@ def main():
         folder = DATA / f"{code}_{name}"
         price_file = folder / "price.csv"
         prices = read_rows(price_file)
-        history = index_prices.copy() if code == "TAIEX" else emerging_prices.get(code, {}).copy()
+        history = index_prices.copy() if code == "TAIEX" else {}
         quote = quotes[market].get(code)
-        if quote:
+        if quote and quote[0] == today:
             history[quote[0]] = quote[1]
         additions = {
             date.isoformat(): (f"{float(close):.2f}",)

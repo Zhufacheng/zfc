@@ -1,9 +1,6 @@
 name: Update stock data
 
 on:
-  schedule:
-    # 05:40 UTC = 台北 13:40，週一～週五（台股 13:30 收盤後 10 分鐘）
-    - cron: "40 5 * * 1-5"
   # 手動觸發：Actions 頁 → Update stock data → Run workflow
   workflow_dispatch: {}
 
@@ -27,10 +24,10 @@ jobs:
         run: |
           git config user.name "${GITHUB_ACTOR}[bot]"
           git config user.email "${GITHUB_ACTOR}@users.noreply.github.com"
-          if git diff --quiet -- data/; then
+          git add data/
+          if git diff --cached --quiet -- data/; then
             echo "無新數據，不 commit。"
           else
-            git add data/
             git commit -m "自動更新收盤與股利（台北 $(TZ=Asia/Taipei date +%F)）"
             git push
           fi
