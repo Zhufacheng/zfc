@@ -37,23 +37,71 @@ def positive(value):
     return value if amount > 0 else None
 
 
-def listed_closes(today):
-    stamp = today.strftime("%Y%m%d")
-    payload = get_json(f"{TWSE}/afterTrading/MI_INDEX?date={stamp}&type=ALLBUT0999&response=json")
-    if "沒有符合條件的資料" in payload.get("stat", ""):
-        return {}
-    table = next(table for table in payload["tables"] if "證券代號" in table.get("fields", []))
-    date = dt.datetime.strptime(payload["date"], "%Y%m%d").date()
-    if date != today:
-        raise ValueError(f"上市行情日期不符：要求 {today}，來源回傳 {date}")
-    code_col = table["fields"].index("證券代號")
-    close_col = table["fields"].index("收盤價")
-    return {row[code_col]: (date, amount) for row in table["data"]
-            if (amount := positive(row[close_col])) is not None}
+REPORTS = {
+    "twse": ("證券代號", "收盤價", "成交股數"),
+    "tpex": ("代號", "收盤", "成交股數"),
+    "emerging": ("證券代號", "日均價", "成交量"),
+}
+BACKFILL_DAYS = 14
+# 名錄會在轉板或下市前後短暫不同步，官方完整日報也可能省略停牌標的。
+MIN_REPORT_COVERAGE = 0.98
+
+
+def daily_quotes(market, day, expected):
+    stamp = day.strftime("%Y%m%d")
+    if market == "twse":
+        url = f"{TWSE}/afterTrading/MI_INDEX?date={stamp}&type=ALLBUT0999&response=json"
+    else:
+        report = {"tpex": "afterTrading/dailyQuotes", "emerging": "emerging/des010"}[market]
+        url = f"{TPEX}/www/zh-tw/{report}?date={day:%Y/%m/%d}&response=json"
+    payload = get_json(url)
+    if payload.get("stat", "").lower() != "ok" or payload.get("date") != stamp:
+        raise ValueError(f"{day} {market}: 官方日報尚未公布或日期不符")
+
+    code_field, price_field, volume_field = REPORTS[market]
+    seen = set()
+    quotes = {}
+    no_trade = 0
+    no_close = 0
+    for table in payload["tables"]:
+        fields = table.get("fields", [])
+        if code_field not in fields or price_field not in fields:
+            continue
+        rows = table["data"]
+        if market != "twse" and int(table["totalCount"]) != len(rows):
+            raise ValueError(f"{day} {market}: 日報回傳筆數與官方總筆數不符")
+        code_col, price_col, volume_col = map(fields.index, (code_field, price_field, volume_field))
+        for row in rows:
+            code = row[code_col].strip()
+            if code not in expected:
+                continue
+            if code in seen:
+                raise ValueError(f"{day} {market}: 官方日報重複列出 {code}")
+            seen.add(code)
+            if positive(row[volume_col]) is None:
+                no_trade += 1
+                continue
+            price = positive(row[price_col])
+            if price is None:
+                # 例如上市只有零股成交時，官方仍可能用「--」表示無收盤價。
+                no_close += 1
+                continue
+            quotes[code] = price
+
+    missing = expected - seen
+    coverage = len(seen) / len(expected) if expected else 0
+    if coverage < MIN_REPORT_COVERAGE or not quotes:
+        sample = "、".join(sorted(missing)[:10])
+        raise ValueError(f"{day} {market}: 日報涵蓋 {len(seen)}/{len(expected)}，查無報表列：{sample}")
+    print(f"{day} {market}: {len(quotes)} 檔有收盤行情，{no_trade} 檔無成交，"
+          f"{no_close} 檔有成交量但官方無收盤行情，"
+          f"{len(missing)} 檔未列入報表"
+          + (f"（{'、'.join(sorted(missing))}）" if missing else ""))
+    return quotes
 
 
 def taiex_history(today):
-    start = today - dt.timedelta(days=14)
+    start = today - dt.timedelta(days=BACKFILL_DAYS)
     months = {start.replace(day=1), today.replace(day=1)}
     closes = {}
     for month in sorted(months):
@@ -67,25 +115,6 @@ def taiex_history(today):
             if start <= date <= today and close:
                 closes[date] = close
     return closes
-
-
-def tpex_closes(market):
-    rows = get_json(f"{TPEX}/openapi/v1/" + {
-        "tpex": "tpex_mainboard_quotes",
-        "emerging": "tpex_esb_latest_statistics",
-    }[market])
-    if not rows:
-        raise ValueError(f"{market}: empty quote report")
-    quotes = {}
-    for row in rows:
-        # 興櫃交易到 15:00，排除收市前的盤中統計。
-        if market == "emerging" and row["Time"] < "150000":
-            continue
-        field = "Average" if market == "emerging" else "Close"
-        amount = positive(row[field])
-        if amount is not None:
-            quotes[row["SecuritiesCompanyCode"]] = (roc_date(row["Date"]), amount)
-    return quotes
 
 
 def tpex_dividends(payload, emerging=False):
@@ -181,35 +210,43 @@ def latest_close(rows):
 def main():
     stocks = json.loads((DATA / "stock-list.json").read_text(encoding="utf-8"))
     today = dt.datetime.now(TAIPEI).date()
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        sources = {
-            "twse": pool.submit(listed_closes, today),
-            "tpex": pool.submit(tpex_closes, "tpex"),
-            "emerging": pool.submit(tpex_closes, "emerging"),
-        }
-        events = pool.submit(dividends, today, today - dt.timedelta(days=30))
-        taiex = pool.submit(taiex_history, today)
-        quotes = {market: result.result() for market, result in sources.items()}
-        event_rows = events.result()
-        index_prices = taiex.result()
+    sessions_file = DATA / "quote-sessions.json"
+    completed = set()
+    if sessions_file.exists():
+        completed.update(json.loads(sessions_file.read_text(encoding="utf-8")))
+    start = today - dt.timedelta(days=BACKFILL_DAYS)
+    completed = {stamp for stamp in completed if start.isoformat() <= stamp <= today.isoformat()}
 
-    ready = {
-        "上市": bool(quotes["twse"]),
-        "上櫃": any(date == today for date, _ in quotes["tpex"].values()),
-        "興櫃收市行情": any(date == today for date, _ in quotes["emerging"].values()),
-        "加權指數": today in index_prices,
-    }
-    if not any(ready.values()):
-        print(f"{today} 尚無當日收盤資料，略過本次更新。")
-        return
-    missing = [market for market, available in ready.items() if not available]
-    if missing:
-        raise RuntimeError(f"{today} 尚未取得{'、'.join(missing)}，本批資料不發布。")
+    histories = {}
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        events = pool.submit(dividends, today, today - dt.timedelta(days=30))
+        index_prices = taiex_history(today)
+        # 加權指數日報列出實際交易日，可補抓休市日前漏掉的行情。
+        pending = [day for day in sorted(index_prices)
+                   if day == today or day.isoformat() not in completed]
+        for day in pending:
+            stamp = day.isoformat()
+            roster = {market: set() for market in REPORTS}
+            for stock in stocks:
+                if stock["code"] != "TAIEX" and stock["listed"] <= stamp:
+                    roster[stock["market"]].add(stock["code"])
+            reports = {market: pool.submit(daily_quotes, market, day, codes)
+                       for market, codes in roster.items()}
+            for market, report in reports.items():
+                for code, price in report.result().items():
+                    histories.setdefault((market, code), {})[day] = price
+            completed.add(stamp)
+        event_rows = events.result()
+    if today not in index_prices:
+        print(f"{today} 尚無當日加權指數日報，這次僅補已確認的交易日。")
+        if not pending:
+            return
 
     events_by_code = {}
+    latest_session = pending[-1]
     for market, rows in event_rows.items():
         for code, date, cash, shares in rows:
-            if date <= today:
+            if date <= latest_session:
                 events_by_code.setdefault((market, code), {})[date.isoformat()] = (cash, shares)
 
     latest = {}
@@ -219,14 +256,11 @@ def main():
         folder = DATA / f"{code}_{name}"
         price_file = folder / "price.csv"
         prices = read_rows(price_file)
-        history = index_prices.copy() if code == "TAIEX" else {}
-        quote = quotes[market].get(code)
-        if quote and quote[0] == today:
-            history[quote[0]] = quote[1]
+        history = index_prices if code == "TAIEX" else histories.get((market, code), {})
         additions = {
             date.isoformat(): (f"{float(close):.2f}",)
             for date, close in history.items()
-            if dt.date.fromisoformat(stock["listed"]) <= date <= today
+            if stock["listed"] <= date.isoformat() and (date == today or date.isoformat() not in prices)
         }
         merged_prices = prices | additions
         if merged_prices != prices:
@@ -251,6 +285,7 @@ def main():
     (DATA / "latest.json").write_text(
         json.dumps(latest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
     )
+    sessions_file.write_text(json.dumps(sorted(completed), indent=2) + "\n", encoding="utf-8")
     print(f"更新 {changed} 檔收盤行情，最新價格摘要共 {len(latest)} 檔。")
 
 
