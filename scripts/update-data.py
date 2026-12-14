@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Merge official market-wide closing quotes and dividend events into data/."""
 
+import argparse
 import csv
 import datetime as dt
+from http.client import IncompleteRead
 import json
 from pathlib import Path
 import re
 import subprocess
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -20,8 +23,15 @@ DIVIDEND_HEADER = ("日期", "現金股利", "股票股利")
 
 def get_json(url):
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return json.load(response)
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return json.load(response)
+        except (IncompleteRead, TimeoutError, ConnectionError, json.JSONDecodeError) as error:
+            if attempt == 2:
+                raise RuntimeError(f"無法讀取完整日報：{url}") from error
+            print(f"官方回應中斷，第 {attempt + 1} 次重試：{url}")
+            time.sleep(2 ** attempt)
 
 
 def roc_date(value):
@@ -207,15 +217,29 @@ def latest_close(rows):
     return entry
 
 
-def main():
+def latest_due_date(now):
+    day = now.date()
+    if now.time() < dt.time(15, 30):
+        day -= dt.timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= dt.timedelta(days=1)
+    return day
+
+
+def main(scheduled=False):
     stocks = json.loads((DATA / "stock-list.json").read_text(encoding="utf-8"))
-    today = dt.datetime.now(TAIPEI).date()
+    now = dt.datetime.now(TAIPEI)
+    today = latest_due_date(now) if scheduled else now.date()
     sessions_file = DATA / "quote-sessions.json"
     completed = set()
     if sessions_file.exists():
         completed.update(json.loads(sessions_file.read_text(encoding="utf-8")))
     start = today - dt.timedelta(days=BACKFILL_DAYS)
     completed = {stamp for stamp in completed if start.isoformat() <= stamp <= today.isoformat()}
+
+    if scheduled and today.isoformat() in completed:
+        print(f"{today} 行情已發布。")
+        return
 
     histories = {}
     with ThreadPoolExecutor(max_workers=5) as pool:
@@ -290,4 +314,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--scheduled", action="store_true")
+    main(scheduled=parser.parse_args().scheduled)

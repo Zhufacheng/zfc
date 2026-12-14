@@ -30,16 +30,10 @@ jobs:
           TZ: Asia/Taipei
         run: |
           if [[ "$TRIGGER" == schedule ]]; then
-            case "$(date +%u-%H:%M)" in
-              [1-5]-15:[3-5][0-9]|[1-5]-1[6-9]:*|[1-5]-2[0-3]:*) ;;
-              *)
-                echo "::warning::排程延遲至台北時間當日下午更新時段以外，本次略過。"
-                exit 0
-                ;;
-            esac
+            python3 scripts/update-data.py --scheduled
+          else
+            python3 scripts/update-data.py
           fi
-
-          python3 scripts/update-data.py
           git config user.name "${GITHUB_ACTOR}[bot]"
           git config user.email "${GITHUB_ACTOR}@users.noreply.github.com"
           git add data/
