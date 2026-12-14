@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -27,7 +28,7 @@ def get_json(url):
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
                 return json.load(response)
-        except (IncompleteRead, TimeoutError, ConnectionError, json.JSONDecodeError) as error:
+        except (IncompleteRead, TimeoutError, ConnectionError, json.JSONDecodeError, urllib.error.HTTPError) as error:
             if attempt == 2:
                 raise RuntimeError(f"無法讀取完整日報：{url}") from error
             print(f"官方回應中斷，第 {attempt + 1} 次重試：{url}")
