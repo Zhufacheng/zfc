@@ -16,7 +16,7 @@ async function alreadyPublished(scheduledTime) {
 
 export default {
     async scheduled(event, env) {
-        if (event.cron !== "30 7 * * MON-FRI" && await alreadyPublished(event.scheduledTime)) {
+        if (event.cron !== "0 8 * * MON-FRI" && await alreadyPublished(event.scheduledTime)) {
             console.log("Today's quotes have already been published, skipping retry.");
             return;
         }

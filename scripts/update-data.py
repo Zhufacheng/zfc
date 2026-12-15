@@ -220,7 +220,7 @@ def latest_close(rows):
 
 def latest_due_date(now):
     day = now.date()
-    if now.time() < dt.time(15, 30):
+    if now.time() < dt.time(16, 0):
         day -= dt.timedelta(days=1)
     while day.weekday() >= 5:
         day -= dt.timedelta(days=1)

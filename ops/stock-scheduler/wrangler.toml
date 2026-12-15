@@ -5,5 +5,5 @@ workers_dev = false
 preview_urls = false
 
 [triggers]
-# 台北 15:30 主排程，15:50、16:30 僅於當日尚未發布時補跑。
-crons = ["30 7 * * MON-FRI", "50 7 * * MON-FRI", "30 8 * * MON-FRI"]
+# 台北 16:00 主排程，16:30、17:00 僅於當日尚未發布時補跑。
+crons = ["0 8 * * MON-FRI", "30 8 * * MON-FRI", "0 9 * * MON-FRI"]

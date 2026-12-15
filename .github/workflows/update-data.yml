@@ -2,7 +2,7 @@ name: Update stock data
 
 on:
   schedule:
-    - cron: "30 15 * * 1-5"
+    - cron: "0 16 * * 1-5"
       timezone: "Asia/Taipei"
   # 手動觸發：Actions 頁 → Update stock data → Run workflow
   workflow_dispatch:

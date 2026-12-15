@@ -12,7 +12,7 @@
 
 ## 資料更新
 
-週一至週五台北時間 15:30，Cloudflare 會啟動 GitHub Actions，核對上市、上櫃、興櫃與加權指數的官方日報，整批更新收盤與股利，並回補最近 14 天內漏掉的交易日。當日尚未發布時，15:50、16:30 會自動補跑。可在 [Update stock data](https://github.com/Zhufacheng/zfc/actions/workflows/update-data.yml) 查看結果或手動執行。
+週一至週五台北時間 16:00，Cloudflare 會啟動 GitHub Actions，核對上市、上櫃、興櫃與加權指數的官方日報，整批更新收盤與股利，並回補最近 14 天內漏掉的交易日。當日尚未發布時，16:30、17:00 會自動補跑。可在 [Update stock data](https://github.com/Zhufacheng/zfc/actions/workflows/update-data.yml) 查看結果或手動執行。
 
 ## 本機開發
 

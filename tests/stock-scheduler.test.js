@@ -2,10 +2,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const env = {GITHUB_DISPATCH_TOKEN: "test-only"};
-const start = {cron: "30 7 * * MON-FRI", scheduledTime: Date.parse("2026-12-15T07:30:00Z")};
-const retry = {cron: "50 7 * * MON-FRI", scheduledTime: Date.parse("2026-12-15T07:50:00Z")};
+const start = {cron: "0 8 * * MON-FRI", scheduledTime: Date.parse("2026-12-15T08:00:00Z")};
+const retry = {cron: "30 8 * * MON-FRI", scheduledTime: Date.parse("2026-12-15T08:30:00Z")};
 
-test("15:30 直接啟動 main 的補跑流程", async t => {
+test("16:00 直接啟動 main 的補跑流程", async t => {
     const worker = (await import("../ops/stock-scheduler/worker.mjs")).default;
     const fetch = t.mock.method(global, "fetch", async () => new Response(null, {status: 204}));
     await worker.scheduled(start, env);
@@ -20,7 +20,7 @@ test("當天已發布，兩次備援檢查都不啟動更新", async t => {
     const worker = (await import("../ops/stock-scheduler/worker.mjs")).default;
     const fetch = t.mock.method(global, "fetch", async () => Response.json(["2026-12-15"]));
     await worker.scheduled(retry, env);
-    await worker.scheduled({cron: "30 8 * * MON-FRI", scheduledTime: Date.parse("2026-12-15T08:30:00Z")}, env);
+    await worker.scheduled({cron: "0 9 * * MON-FRI", scheduledTime: Date.parse("2026-12-15T09:00:00Z")}, env);
     assert.equal(fetch.mock.callCount(), 2);
     for (const {arguments: [url]} of fetch.mock.calls) assert.match(url, /\/main\/data\/quote-sessions.json$/);
 });
