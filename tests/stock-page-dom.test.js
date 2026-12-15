@@ -736,10 +736,11 @@ test("15.31：縮放後最新收盤那串不變（全域最新），High／Low �
 
 // ---- 股利清單（SPEC 15.14）----
 
-function dividendRows(code) {
+function dividendData(code) {
   const file = path.join(REPO, "data", code + "_" + NAMES[code], "dividend.csv");
-  return fs.readFileSync(file, "utf-8").trim().split("\n").length - 1; // 減表頭
+  return fs.readFileSync(file, "utf-8").trim().split("\n").slice(1); // 減表頭
 }
+function dividendRows(code) { return dividendData(code).length; }
 function divDate(p, i) { return p.els["dividends"].children[i].children[0].textContent; }
 function divCash(p, i) { return p.els["dividends"].children[i].children[1].textContent; }
 // 15.15：露出的列＝沒有 .d-more class 的 li（假 DOM 不跑 CSS，只能照 class 數）
@@ -753,8 +754,9 @@ test("股利：2330 全列數＝dividend.csv、默認只露 7 筆、最新在最
   const n = dividendRows("2330");
   assert.strictEqual(p.els["dividends"].children.length, n, "一次除息事件一列");
   assert.strictEqual(divVisible(p).length, 7, "默認只露 7 筆（15.15）");
-  assert.strictEqual(divDate(p, 0), "2026-09-16", "最新在最上");
-  assert.strictEqual(divCash(p, 0), "Cash 7.00");
+  const [latestDate, latestCash] = dividendData("2330").at(-1).split(",");
+  assert.strictEqual(divDate(p, 0), latestDate, "最新在最上");
+  assert.strictEqual(divCash(p, 0), "Cash " + Number(latestCash).toFixed(2));
   assert.strictEqual(p.els["dividends"].children[n - 1].className, "d-more", "第 8 筆起收起來");
   assert.strictEqual(p.els["dividends-expand"].hidden, false, "超過 7 筆 → Show all 鈕出現");
   assert.strictEqual(p.els["dividend-note"].textContent, "");
@@ -775,6 +777,7 @@ test("股利：Show all 展開全部、Show less 收回 7 筆（開關）", asyn
   const p = loadPage({ search: "?code=2330" });
   await p.flush();
   const n = dividendRows("2330");
+  const latestDate = dividendData("2330").at(-1).split(",")[0];
   assert.strictEqual(divVisible(p).length, 7);
   assert.strictEqual(p.els["dividends-expand"].textContent, "Show all", "初態字樣");
   p.els["dividends-expand"].dispatch("click");
@@ -782,12 +785,12 @@ test("股利：Show all 展開全部、Show less 收回 7 筆（開關）", asyn
   assert.strictEqual(p.els["dividends"].children.length, n, "列數不變");
   assert.strictEqual(p.els["dividends-expand"].hidden, false, "展開後鈕還在（15.16）");
   assert.strictEqual(p.els["dividends-expand"].textContent, "Show less", "展開後變 Show less");
-  assert.strictEqual(divDate(p, 0), "2026-09-16", "順序不變，最新仍在最上");
+  assert.strictEqual(divDate(p, 0), latestDate, "順序不變，最新仍在最上");
   assert.strictEqual(divDate(p, n - 1), "2004-06-14", "最舊仍在底");
   p.els["dividends-expand"].dispatch("click");
   assert.strictEqual(divVisible(p).length, 7, "收回後回到 7 筆");
   assert.strictEqual(p.els["dividends-expand"].textContent, "Show all", "收回後變回 Show all");
-  assert.strictEqual(divDate(p, 0), "2026-09-16", "收回後順序仍不變");
+  assert.strictEqual(divDate(p, 0), latestDate, "收回後順序仍不變");
   assert.strictEqual(p.els["dividends"].children[n - 1].className, "d-more", "第 8 筆起又收起來");
 });
 
