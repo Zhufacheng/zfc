@@ -5,7 +5,12 @@ on:
     - cron: "30 15 * * 1-5"
       timezone: "Asia/Taipei"
   # 手動觸發：Actions 頁 → Update stock data → Run workflow
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      scheduled:
+        description: Run the scheduled catch-up path
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -27,9 +32,10 @@ jobs:
       - name: 抓最新股價與股利並發布
         env:
           TRIGGER: ${{ github.event_name }}
+          SCHEDULED: ${{ inputs.scheduled }}
           TZ: Asia/Taipei
         run: |
-          if [[ "$TRIGGER" == schedule ]]; then
+          if [[ "$TRIGGER" == schedule || "$SCHEDULED" == true ]]; then
             python3 scripts/update-data.py --scheduled
           else
             python3 scripts/update-data.py
