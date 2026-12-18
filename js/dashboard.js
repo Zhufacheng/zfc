@@ -30,7 +30,7 @@
   ].map(([key, name, href]) => '<a href="'+href+'"'+ (key === active ? ' aria-current="page"' : '') +'>'+ icon(key)+name+'</a>').join("");
   $("menu").innerHTML = icon("menu");
   if ($("follow")) $("follow").insertAdjacentHTML("afterbegin", icon("star"));
-  for (const [selector, name] of [[".search","search"],[".settings","settings"],[".wl-head h2","star"],[".date","date"]]) {
+  for (const [selector, name] of [[".search","search"],[".settings","settings"],["#watchlist-toggle","star"],[".date","date"]]) {
     document.querySelector(selector).insertAdjacentHTML("afterbegin", icon(name));
   }
   const guestLinks = $("auth-guest").querySelectorAll("a");

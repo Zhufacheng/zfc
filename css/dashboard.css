@@ -68,11 +68,15 @@ kbd { right:12px; padding:1px 7px; font-family:inherit; font-size:12px; border:1
   border-right:1px solid var(--line); background:var(--side); padding:28px 15px 18px; overflow-y:auto; z-index:4;
 }
 #market-nav h2 { color:var(--muted); font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:1.5px; padding:0 15px 11px; }
-#market-nav a, .settings, .wl-head h2 { display:flex; align-items:center; gap:13px; border-radius:9px; padding:11px 15px; margin:2px 0; font-weight:500; font-size:15px; color:#b4c5cf; }
+#market-nav a, .settings, #watchlist-toggle { display:flex; align-items:center; gap:13px; border-radius:9px; padding:11px 15px; margin:2px 0; font-weight:500; font-size:15px; color:#b4c5cf; }
 #market-nav a:hover, .security:hover, .row-link:hover, .settings:hover { background:#152630; color:var(--fg); }
 #market-nav [aria-current="page"] { background:var(--tint); color:var(--accent); font-weight:650; }
 .watch { margin:21px 0; padding-top:16px; border-top:1px solid var(--line); }
-.wl-head h2 { font-weight:600; letter-spacing:0; color:var(--fg); padding-right:0; }
+.wl-head h2 { flex:1; }
+#watchlist-toggle { width:100%; border:0; background:transparent; color:var(--fg); font-weight:600; gap:8px; padding-inline:10px 8px; white-space:nowrap; }
+#watchlist-toggle:hover { color:var(--accent); background:#152630; }
+#watchlist-toggle::after { content:""; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(45deg); margin-left:auto; }
+#watchlist-toggle[aria-expanded="false"]::after { transform:rotate(-45deg); }
 .wl-head { gap:0; }
 .wl-head button.small { font-size:12px; padding:4px 7px; }
 .wl-actions { display:flex; gap:8px; padding:4px 8px 0; }

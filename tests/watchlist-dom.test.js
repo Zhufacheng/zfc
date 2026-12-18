@@ -713,3 +713,28 @@ test("混合變更若刪除失敗，撤回已送出的排序並保留草稿", as
   p.els["watchlist-cancel"].dispatch("click");
   assert.deepEqual(watchlistRows(p).map(r=>r.dataset.code), ["2330","2454","0050"]);
 });
+
+test("My watchlist 預設展開，收合再展開會保留草稿而不儲存", async () => {
+  const p = loadPage({routes:TWO_ROW_ROUTES, storage:{"stock.session.v1":JSON.stringify(sessionWithUid)}});
+  await p.flush();
+  const toggle = p.els["watchlist-toggle"];
+  const content = p.els["watchlist-content"];
+  assert.equal(content.hidden, false);
+  toggle.dispatch("click");
+  assert.ok(content.hidden);
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.ok(p.els["watchlist-edit"].hidden);
+  toggle.dispatch("click");
+  assert.equal(p.els["watchlist-edit"].hidden, false);
+  p.els["watchlist-edit"].dispatch("click");
+  rowButton(watchlistRows(p)[0], "Remove").dispatch("click");
+  toggle.dispatch("click");
+  toggle.dispatch("click");
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+  assert.equal(content.hidden, false);
+  assert.equal(p.els["watchlist-actions"].hidden, false);
+  assert.deepEqual(watchlistRows(p).map(row => row.dataset.code), ["2454"]);
+  p.els["watchlist-cancel"].dispatch("click");
+  assert.deepEqual(watchlistRows(p).map(row => row.dataset.code), ["2330","2454"]);
+  assert.equal(writes(p).length, 0);
+});

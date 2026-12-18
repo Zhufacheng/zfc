@@ -122,7 +122,7 @@
 
   function updateEditButton() {
     const edit = $("watchlist-edit");
-    edit.hidden = !session || !!beforeEdit || !Object.keys(following).length;
+    edit.hidden = $("watchlist-content").hidden || !session || !!beforeEdit || !Object.keys(following).length;
     edit.disabled = pendingWrites > 0;
     $("watchlist-actions").hidden = !beforeEdit;
     $("watchlist-save").disabled = $("watchlist-cancel").disabled = saving;
@@ -491,6 +491,14 @@
   })();
 
   $("stock-q").addEventListener("input", renderResults);
+  // 收合只改變顯示狀態，保留編輯中的清單。
+  $("watchlist-toggle").addEventListener("click", function () {
+    const content = $("watchlist-content");
+    content.hidden = !content.hidden;
+    $("watchlist-toggle").setAttribute("aria-expanded", String(!content.hidden));
+    updateEditButton();
+  });
+
   $("watchlist-edit").addEventListener("click", function () {
     if (!session || beforeEdit || pendingWrites) return;
     beforeEdit = following;
