@@ -126,6 +126,9 @@ function loadPage(opts) {
   const parsed = parseHtml(html);
   const els = {};
   parsed.ids.forEach(function (id) { els[id] = makeElement(id, parsed.hiddenInitial[id]); });
+  for (const [, id, text] of html.matchAll(/<button[^>]* id="([^"]+)"[^>]*>([^<]+)<\/button>/g)) {
+    els[id].textContent = text;
+  }
   const nav = [];
   let href = "/stock-analysis/";
   const document = {
@@ -384,7 +387,7 @@ test("重複加入（409 主鍵衝突）：當成功處理，不報錯", async f
   assert.strictEqual(p.els["msg"].textContent, "");
 });
 
-test("Edit 開關（15.18）：Edit 顯示 Remove＋把手、字變 Cancel edit；再點收回", async function () {
+test("Edit 顯示 Save、Cancel、Remove 和排序把手，Cancel 回到檢視模式", async function () {
   const p = loadPage({ routes: TWO_ROW_ROUTES, storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
   await p.flush();
   const btn = p.els["watchlist-edit"];
@@ -392,7 +395,10 @@ test("Edit 開關（15.18）：Edit 顯示 Remove＋把手、字變 Cancel edit�
   assert.strictEqual(watchlistRows(p)[0].children.length, 3, "默認：名稱＋最新價(漲跌)＋漲跌幅（15.20／15.24／15.25），沒有控件");
 
   btn.dispatch("click");
-  assert.strictEqual(btn.textContent, "Cancel edit", "進入編輯模式");
+  assert.ok(btn.hidden);
+  assert.equal(p.els["watchlist-actions"].hidden, false);
+  assert.equal(p.els["watchlist-save"].textContent, "Save");
+  assert.equal(p.els["watchlist-cancel"].textContent, "Cancel");
   let rows = watchlistRows(p);
   rows.forEach(function (li) {
     assert.strictEqual(li.children.length, 3, "編輯模式：名稱＋Remove＋把手（不顯示最新價，15.20 限檢視模式）");
@@ -406,8 +412,9 @@ test("Edit 開關（15.18）：Edit 顯示 Remove＋把手、字變 Cancel edit�
     assert.ok(handle.listeners.pointerdown, "把手綁 pointerdown");
   });
 
-  btn.dispatch("click");
-  assert.strictEqual(btn.textContent, "Edit", "取消編輯");
+  p.els["watchlist-cancel"].dispatch("click");
+  assert.equal(p.els["watchlist-actions"].hidden, true);
+  assert.equal(btn.hidden, false);
   rows = watchlistRows(p);
   assert.ok(rows[0].children.some(function (c) { return c.className.indexOf("wl-last") >= 0; }), "控件收回，最新價跟著回來");
   assert.ok(!rowButton(rows[0], "Remove"));
@@ -445,7 +452,7 @@ test("15.25／15.26：頁面標題下面顯示今日日期（本機時間 YYYY-M
   assert.strictEqual(p.els["page-date"].textContent, today, "今日日期");
 });
 
-test("清單列按 Remove：DELETE 帶 user_id＋code，該列消失，搜尋結果回到 Add", async function () {
+test("移除最後一筆後仍能按 Save，這時才會刪除該使用者指定的股票", async function () {
   const p = loadPage({ storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
   await p.flush();
   p.els["watchlist-edit"].dispatch("click"); // 15.18：Remove 只在編輯模式顯示
@@ -453,7 +460,12 @@ test("清單列按 Remove：DELETE 帶 user_id＋code，該列消失，搜尋結
   const row = watchlistRows(p).filter(function (li) { return rowText(li).indexOf("2330") >= 0; })[0];
   rowButton(row, "Remove").dispatch("click");
   await p.flush();
-  assert.strictEqual(p.els["watchlist-edit"].hidden, true, "清單空了 → Edit 鈕跟著隱藏");
+  assert.equal(p.els["watchlist-actions"].hidden, false);
+  assert.equal(writes(p).length, 0);
+  p.els["watchlist-save"].dispatch("click");
+  await p.flush();
+  assert.ok(p.els["watchlist-actions"].hidden);
+  assert.ok(p.els["watchlist-edit"].hidden);
 
   const dels = p.calls.filter(function (c) { return c.method === "DELETE" && c.url.indexOf("/rest/v1/watchlist") >= 0; });
   assert.strictEqual(dels.length, 1);
@@ -522,7 +534,7 @@ test("whoami 回 403（session 被撤銷）：清掉本地身分、退回未登�
 // ---- 15.17 拖曳排序 ----
 // 假版面 48px 每列：2330 列中點＝24、2454 列中點＝72
 
-test("拖曳把手改順序：列就地重排，放開後逐列完整主鍵 PATCH 送 0..n-1 新編號", async function () {
+test("拖曳只修改草稿，Save 依完整主鍵批次儲存排序", async function () {
   const p = loadPage({ routes: TWO_ROW_ROUTES, storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
   await p.flush();
   const rows = watchlistRows(p);
@@ -546,23 +558,29 @@ test("拖曳把手改順序：列就地重排，放開後逐列完整主鍵 PATC
   const after = watchlistRows(p);
   assert.match(rowText(after[0]), /2454 聯發科/);
   assert.match(rowText(after[1]), /2330 台積電/);
-  // 2026-12-04 修法（線上 409 PGRST102：array body 配部分主鍵 user_id=eq.<uid>
-  // 「多個行匹配單一物件」）→ 每列一支 PATCH、filter 帶完整主鍵、body 單物件
-  const patches = p.calls.filter(function (c) { return c.method === "PATCH" && c.url.indexOf("/rest/v1/watchlist") >= 0; });
-  assert.strictEqual(patches.length, 2, "兩列編號都變 → 兩支逐列 PATCH");
-  assert.match(patches[0].url, /user_id=eq\.u1/);
-  assert.match(patches[0].url, /code=eq\.2454/);
-  assert.deepStrictEqual(JSON.parse(patches[0].init.body), { sort_order: 0 });
-  assert.match(patches[1].url, /user_id=eq\.u1/);
-  assert.match(patches[1].url, /code=eq\.2330/);
-  assert.deepStrictEqual(JSON.parse(patches[1].init.body), { sort_order: 1 });
+  assert.equal(writes(p).length, 0);
+  p.els["watchlist-save"].dispatch("click");
+  assert.equal(p.els["watchlist-cancel"].disabled, true);
+  p.els["watchlist-save"].dispatch("click");
+  await p.flush();
+  assert.equal(writes(p).length, 1);
+  const [call] = writes(p);
+  assert.equal(call.method, "POST");
+  assert.equal(call.init.headers.Prefer, "resolution=merge-duplicates");
+  assert.deepEqual(JSON.parse(call.init.body), [
+    {user_id:"u1",code:"2330",sort_order:1},
+    {user_id:"u1",code:"2454",sort_order:0}
+  ]);
+  assert.ok(p.els["watchlist-actions"].hidden);
+  assert.equal(watchlistRows(p)[0].dataset.code, "2454");
 });
 
-test("PATCH 失敗：顯示錯誤、重拉服务器順序回滾", async function () {
-  const routes = TWO_ROW_ROUTES.map(function (r) {
-    if (r.method === "PATCH") return { method: "PATCH", includes: "/rest/v1/watchlist", status: 400, body: "{}" };
-    return r;
-  });
+function writes(p) {
+  return p.calls.filter(c => c.method !== "GET" && c.url.includes("/rest/v1/watchlist"));
+}
+
+test("儲存失敗仍保留編輯中的順序，可重試或取消", async function () {
+  const routes = TWO_ROW_ROUTES.map(r => r.method === "POST" ? {...r, status:400} : r);
   const p = loadPage({ routes: routes, storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
   await p.flush();
   p.els["watchlist-edit"].dispatch("click"); // 15.18：先進編輯模式
@@ -571,8 +589,13 @@ test("PATCH 失敗：顯示錯誤、重拉服务器順序回滾", async function
   p.fireWindow("pointermove", { clientY: 10, pointerId: 1, preventDefault: function () {} });
   p.fireWindow("pointerup", { clientY: 10, pointerId: 1, preventDefault: function () {} });
   await p.flush();
-  assert.match(p.els["msg"].textContent, /Could not save watchlist order \(HTTP 400\)/);
-  assert.match(p.els["msg"].className, /err/);
+  p.els["watchlist-save"].dispatch("click");
+  await p.flush();
+  assert.match(p.els["watchlist-error"].textContent, /Could not save/);
+  assert.equal(p.els["watchlist-save"].disabled, false);
+  assert.equal(watchlistRows(p)[0].dataset.code, "2454");
+  p.els["watchlist-cancel"].dispatch("click");
+  assert.equal(p.els["watchlist-error"].textContent, "");
   const after = watchlistRows(p);
   assert.match(rowText(after[0]), /2330 台積電/, "失敗要回滾到服务器順序");
   assert.match(rowText(after[1]), /2454 聯發科/);
@@ -606,4 +629,87 @@ test("js/ 不得對 .children 直用陣列方法（真瀏覽器是 HTMLCollectio
       f + "：.children 是 HTMLCollection 沒有陣列方法，要 Array.from 包起來"
     );
   });
+});
+
+test("取消會還原多次拖曳、移除、搜尋新增與清空的變更，沒有送出任何寫入", async () => {
+  const p = loadPage({ routes: TWO_ROW_ROUTES, storage: { "stock.session.v1": JSON.stringify(sessionWithUid) } });
+  await p.flush();
+  for (const empty of [false, true]) {
+    p.els["watchlist-edit"].dispatch("click");
+    watchlistRows(p)[1].children[2].dispatch("pointerdown", {clientY:72, preventDefault() {}});
+    p.fireWindow("pointermove", {clientY:10, preventDefault() {}});
+    p.fireWindow("pointerup");
+    rowButton(watchlistRows(p)[0], "Remove").dispatch("click");
+    typeQuery(p, "0050");
+    rowButton(resultRows(p)[0], "Add").dispatch("click");
+    assert.deepEqual(watchlistRows(p).map(r=>r.dataset.code), ["0050","2330"]);
+    if (empty) {
+      rowButton(watchlistRows(p)[0], "Remove").dispatch("click");
+      rowButton(watchlistRows(p)[0], "Remove").dispatch("click");
+      assert.equal(p.els["watchlist-actions"].hidden, false);
+    }
+    p.els["watchlist-cancel"].dispatch("click");
+    assert.deepEqual(watchlistRows(p).map(r=>r.dataset.code), ["2330","2454"]);
+    assert.ok(rowButton(resultRows(p)[0], "Add"));
+    assert.equal(writes(p).length, 0);
+  }
+});
+
+test("同時新增與移除只在按 Save 後送出最終差異", async () => {
+  const p = loadPage({routes:TWO_ROW_ROUTES, storage:{"stock.session.v1":JSON.stringify(sessionWithUid)}});
+  await p.flush();
+  p.els["watchlist-edit"].dispatch("click");
+  typeQuery(p, "0050");
+  rowButton(resultRows(p)[0], "Add").dispatch("click");
+  rowButton(watchlistRows(p)[1], "Remove").dispatch("click");
+  assert.equal(writes(p).length, 0);
+  p.els["watchlist-save"].dispatch("click");
+  await p.flush();
+  assert.deepEqual(writes(p).map(r => r.method), ["POST","DELETE"]);
+  assert.deepEqual(JSON.parse(writes(p)[0].init.body), [{user_id:"u1", code:"0050", sort_order:-1}]);
+  assert.match(writes(p)[1].url, /user_id=eq\.u1&code=eq\.2330/);
+  assert.deepEqual(watchlistRows(p).map(r=>r.dataset.code), ["0050","2454"]);
+  p.els["watchlist-edit"].dispatch("click");
+  p.els["watchlist-save"].dispatch("click");
+  assert.equal(writes(p).length, 2);
+});
+
+test("編輯途中登出即丟棄草稿", async () => {
+  const p = loadPage({storage:{"stock.session.v1":JSON.stringify(sessionWithUid)}});
+  await p.flush();
+  p.els["watchlist-edit"].dispatch("click");
+  rowButton(watchlistRows(p)[0],"Remove").dispatch("click");
+  delete p.store["stock.session.v1"];
+  p.fireWindow("stock-session-cleared");
+  p.els["watchlist-save"].dispatch("click");
+  assert.ok(p.els["watchlist-actions"].hidden);
+  assert.ok(p.els["watchlist-rows"].hidden);
+  assert.equal(writes(p).length,0);
+});
+
+test("混合變更若刪除失敗，撤回已送出的排序並保留草稿", async () => {
+  const routes = TWO_ROW_ROUTES.map(r => {
+    if (r.method === "DELETE") return {...r,status:400};
+    if (r.method === "GET" && r.includes === "/rest/v1/watchlist") {
+      return {...r,body:JSON.stringify([...JSON.parse(r.body), {code:"0050",sort_order:2}])};
+    }
+    return r;
+  });
+  const p = loadPage({routes, storage:{"stock.session.v1":JSON.stringify(sessionWithUid)}});
+  await p.flush();
+  p.els["watchlist-edit"].dispatch("click");
+  watchlistRows(p)[1].children[2].dispatch("pointerdown", {clientY:72,preventDefault() {}});
+  p.fireWindow("pointermove", {clientY:10,preventDefault() {}});
+  p.fireWindow("pointerup");
+  rowButton(watchlistRows(p)[2],"Remove").dispatch("click");
+  p.els["watchlist-save"].dispatch("click");
+  await p.flush();
+  assert.deepEqual(writes(p).map(c=>c.method), ["POST","DELETE","POST"]);
+  assert.deepEqual(JSON.parse(writes(p)[2].init.body), [
+    {user_id:"u1",code:"2330",sort_order:0},
+    {user_id:"u1",code:"2454",sort_order:1}
+  ]);
+  assert.deepEqual(watchlistRows(p).map(r=>r.dataset.code), ["2454","2330"]);
+  p.els["watchlist-cancel"].dispatch("click");
+  assert.deepEqual(watchlistRows(p).map(r=>r.dataset.code), ["2330","2454","0050"]);
 });

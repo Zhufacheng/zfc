@@ -33,8 +33,9 @@
   function clearSession() { localStorage.removeItem(cfg.session_storage_key); }
 
   // ---- PostgREST：/rest/v1/watchlist（每支請求都帶 apikey；涉身分再帶 Bearer）----
-  function rest(path, method, token, body) {
+  function rest(path, method, token, body, prefer) {
     const headers = { apikey: cfg.supabase_public_key };
+    if (prefer) headers.Prefer = prefer;
     if (token) headers["Authorization"] = "Bearer " + token;
     if (body !== undefined) headers["Content-Type"] = "application/json";
     return fetch(cfg.supabase_url + "/rest/v1" + path, {
@@ -47,7 +48,7 @@
         try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
         return { ok: res.status >= 200 && res.status < 300, status: res.status, data: data };
       });
-    }, function () {
+    }).catch(function () {
       return { ok: false, status: 0, data: null };
     });
   }
@@ -59,7 +60,10 @@
   let stocks = [];     // [{code, name}]，來自 stock-list.json
   let following = {};  // code -> {added_at, sort_order}（服务器的列；剛加的暫用本機值，15.17）
   let session = null;  // 當前 session（含 user_id）
-  let editMode = false; // 15.18：編輯模式（清單列顯示 Remove＋拖曳把手）；默認隱藏
+  // 編輯期間 following 是畫面上的草稿。原始記錄只讀，改排序時換成新物件。
+  let beforeEdit = null;
+  let saving = false;
+  let pendingWrites = 0;
   let latest = {};   // 15.20：code -> {date, close}（data/latest.json，清單檢視模式顯示最新價）
 
   // ---- 搜尋 ----
@@ -108,6 +112,7 @@
       } else {
         const btn = el("button", "small", "Add");
         btn.type = "button";
+        btn.disabled = saving;
         btn.addEventListener("click", function () { addStock(s.code); });
         li.appendChild(btn);
       }
@@ -115,13 +120,13 @@
     });
   }
 
-  // 15.18：Edit 鈕只在「已登入且清單非空」時顯示；不該顯示時連編輯模式一起退掉
   function updateEditButton() {
-    const b = $("watchlist-edit");
-    const show = !!(session && Object.keys(following).length > 0);
-    b.hidden = !show;
-    if (!show) editMode = false;
-    b.textContent = editMode ? "Cancel edit" : "Edit";
+    const edit = $("watchlist-edit");
+    edit.hidden = !session || !!beforeEdit || !Object.keys(following).length;
+    edit.disabled = pendingWrites > 0;
+    $("watchlist-actions").hidden = !beforeEdit;
+    $("watchlist-save").disabled = $("watchlist-cancel").disabled = saving;
+    $("watchlist-save").textContent = saving ? "Saving…" : "Save";
   }
 
   const follow = $("follow");
@@ -136,6 +141,7 @@
   function renderWatchlist() {
     if (follow) {
       const code = window.marketData.code;
+      follow.disabled = saving;
       follow.hidden = !stocks.some(s => s.code === code);
       const saved = !!following[code];
       follow.setAttribute("aria-pressed", String(saved));
@@ -173,7 +179,7 @@
       li.appendChild(el("span", "stock-name", s ? r.code + " " + s.name : r.code));
       // 15.24：檢視模式整行點一下跳個股頁；名稱／價／日期全是純文字，不做嵌套連結
       // （15.23 把價做成連結被否決：color:inherit 權重蓋掉漲跌色 → 全黑）
-      if (!editMode) {
+      if (!beforeEdit) {
         li.classList.add("row-link");
         li.tabIndex = 0;
         li.setAttribute("role", "link");
@@ -186,7 +192,7 @@
       // 库里沒有這檔（latest.json 沒這筆）就只显示名稱。
       // 15.21 漲跌色（對前一交易日收盤）：漲＝紅、跌＝綠、**平盤＝黑（預設色）**
       // 15.24：價後面（漲跌額）＋漲跌幅%；沒有 prev 就只有價、不帶色
-      if (!editMode) {
+      if (!beforeEdit) {
         const l = latest[r.code];
         if (l) {
           const hasPrev = typeof l.prev === "number" && l.prev > 0;
@@ -201,14 +207,16 @@
         }
       }
       // 15.18：默認只有名稱連結；Remove＋拖曳把手只在編輯模式顯示
-      if (editMode) {
+      if (beforeEdit) {
         const btn = el("button", "small row-end", "Remove");
         btn.type = "button";
+        btn.disabled = saving;
         btn.addEventListener("click", function () { removeStock(r.code); });
         li.appendChild(btn);
         // 15.17：拖曳把手在 Remove 右邊；pointer 事件（桌面＋手機通用），CSS touch-action:none
         const handle = el("button", "small drag-handle", "⣿");
         handle.type = "button";
+        handle.disabled = saving;
         handle.setAttribute("aria-label", "Drag to reorder");
         handle.addEventListener("pointerdown", function (e) { onDragStart(e, li); });
         li.appendChild(handle);
@@ -217,12 +225,12 @@
     });
   }
 
-  // ---- 拖曳排序（SPEC 15.17）：按住把手 → 列就地換位 → 放開寫回 sort_order ----
+  // ---- 拖曳排序（SPEC 15.17）：按住把手 → 列就地換位 → 放開只更新草稿 ----
   // pointer 事件桌面＋手機通用；把手 CSS touch-action:none 讓手機拖的是列不是捲頁。
   let dragState = null; // { li, code, startY, moved }
 
   function onDragStart(e, li) {
-    if (dragState || !session) return;
+    if (dragState || !beforeEdit || saving) return;
     e.preventDefault();
     dragState = { li: li, code: li.dataset.code, startY: e.clientY, moved: false };
     li.classList.add("dragging");
@@ -270,33 +278,64 @@
     const st = dragState;
     dragState = null;
     st.li.classList.remove("dragging");
-    if (!st.moved) return;
-    // 新順序＝目前 DOM 順序 → 重編號 0..n-1。
-    // 每列一支 PATCH、filter 帶完整主鍵（2026-12-04 實測：array body 配部分主鍵
-    // user_id=eq.<uid> 會 409 PGRST102「多個行匹配單一物件」，此形狀跨 PostgREST 版本都穩）
-    const ul = $("watchlist-rows");
-    const order = Array.from(ul.children).filter(function (c) { return c.dataset && c.dataset.code; })
-                            .map(function (c) { return c.dataset.code; });
-    if (order.length !== Object.keys(following).length) return;
-    const changed = [];
-    order.forEach(function (c, i) {
-      if (following[c].sort_order !== i) changed.push({ code: c, sort_order: i });
+    if (!st.moved || !beforeEdit) return;
+    Array.from($("watchlist-rows").children).forEach(function (li, i) {
+      const code = li.dataset.code;
+      if (following[code]) following[code] = { ...following[code], sort_order: i };
     });
-    if (changed.length === 0) return;
-    Promise.all(changed.map(function (row) {
-      return rest("/watchlist?user_id=eq." + encodeURIComponent(session.user_id) +
-                  "&code=eq." + encodeURIComponent(row.code),
-                  "PATCH", session.access_token, { sort_order: row.sort_order });
-    })).then(function (rs) {
-      const bad = rs.filter(function (r) { return !r.ok; });
-      if (bad.length === 0) {
-        order.forEach(function (c, i) { following[c].sort_order = i; });
-      } else {
-        msg("Could not save watchlist order (HTTP " + bad[0].status + ").", "err");
-        // 失敗回滾：重拉服务器順序重畫
-        loadWatchlist();
+  }
+
+  // 用複合主鍵批次寫入新增與排序，保留既有 added_at。移除只限本次刪掉的代碼。
+  function upsert(owner, rows) {
+    return rest("/watchlist", "POST", owner.access_token, rows, "resolution=merge-duplicates");
+  }
+
+  function deleteCodes(owner, codes) {
+    const filter = codes.length === 1 ? "eq." + encodeURIComponent(codes[0])
+      : "in.(" + codes.map(encodeURIComponent).join(",") + ")";
+    return rest("/watchlist?user_id=eq." + encodeURIComponent(owner.user_id) +
+      "&code=" + filter, "DELETE", owner.access_token);
+  }
+
+  async function saveEdits() {
+    if (!beforeEdit || saving || !session) return;
+    onDragEnd();
+    const owner = session;
+    const original = beforeEdit;
+    const removed = Object.keys(original).filter(code => !following[code]);
+    const changed = Object.keys(following).filter(code =>
+      !original[code] || following[code].sort_order !== original[code].sort_order);
+    const rows = (codes, source) => codes.map(code => ({
+      user_id: owner.user_id, code, sort_order: source[code].sort_order
+    }));
+    saving = true;
+    $("watchlist-error").textContent = "";
+    renderAll();
+    let result = { ok: true };
+    let restored = true;
+    if (changed.length) result = await upsert(owner, rows(changed, following));
+    if (result.ok && removed.length) {
+      result = await deleteCodes(owner, removed);
+      if (!result.ok && changed.length) {
+        // 兩次 REST 呼叫無法共用交易。刪除失敗時，盡可能復原先前的批次。
+        const added = changed.filter(code => !original[code]);
+        const reordered = changed.filter(code => original[code]);
+        const undo = [];
+        if (added.length) undo.push(deleteCodes(owner, added));
+        if (reordered.length) undo.push(upsert(owner, rows(reordered, original)));
+        restored = (await Promise.all(undo)).every(r => r.ok);
       }
-    });
+    }
+    if (beforeEdit !== original) return;
+    saving = false;
+    if (result.ok) {
+      beforeEdit = null;
+    } else {
+      $("watchlist-error").textContent = restored && result.status
+        ? "Could not save changes. Try again or cancel."
+        : "Save could not be verified. Reload to check your watchlist.";
+    }
+    renderAll();
   }
 
   function renderAll() {
@@ -316,40 +355,50 @@
     return min === null ? 0 : min - 1;
   }
 
-  function addStock(code) {
+  async function addStock(code) {
+    if (saving || following[code]) return;
     if (!session) {
       // 未登入 → 帳號頁（?next= 與右上角按鈕同一套），登入成功會跳回工具頁
       location.href = "/account/?tab=signin&next=" + encodeURIComponent(NEXT);
       return;
     }
-    const so = nextSortOrder();
-    rest("/watchlist", "POST", session.access_token, [{ user_id: session.user_id, code: code, sort_order: so }])
-      .then(function (r) {
-        if (r.ok) {
-          following[code] = { added_at: new Date().toISOString(), sort_order: so };
-          renderAll();
-        } else if (r.status === 409) {
-          // 主鍵衝突＝已在清單 → 當成功，只換顯示
-          if (following[code] === undefined) following[code] = { added_at: new Date().toISOString(), sort_order: so };
-          renderAll();
-        } else {
-          msg("Could not add " + code + " (HTTP " + r.status + ").", "err");
-        }
-      });
+    const entry = { added_at: new Date().toISOString(), sort_order: nextSortOrder() };
+    if (beforeEdit) {
+      following[code] = entry;
+      renderAll();
+      return;
+    }
+    const owner = session;
+    pendingWrites++;
+    updateEditButton();
+    const r = await rest("/watchlist", "POST", owner.access_token,
+      [{ user_id: owner.user_id, code, sort_order: entry.sort_order }]);
+    pendingWrites--;
+    if (owner !== session) return;
+    if (r.ok || r.status === 409) {
+      if (!following[code]) following[code] = entry;
+    } else {
+      msg("Could not add " + code + " (HTTP " + r.status + ").", "err");
+    }
+    renderAll();
   }
 
-  function removeStock(code) {
-    if (!session) return;
-    const path = "/watchlist?user_id=eq." + encodeURIComponent(session.user_id)
-               + "&code=eq." + encodeURIComponent(code);
-    rest(path, "DELETE", session.access_token).then(function (r) {
-      if (r.ok) {
-        delete following[code];
-        renderAll();
-      } else {
-        msg("Could not remove " + code + " (HTTP " + r.status + ").", "err");
-      }
-    });
+  async function removeStock(code) {
+    if (!session || saving) return;
+    if (beforeEdit) {
+      delete following[code];
+      renderAll();
+      return;
+    }
+    const owner = session;
+    pendingWrites++;
+    updateEditButton();
+    const r = await deleteCodes(owner, [code]);
+    pendingWrites--;
+    if (owner !== session) return;
+    if (r.ok) delete following[code];
+    else msg("Could not remove " + code + " (HTTP " + r.status + ").", "err");
+    renderAll();
   }
 
   // ---- 初始化 ----
@@ -370,7 +419,7 @@
       }).catch(function () { latest = {}; });
   }
 
-  // 拉清單（開場與拖曳失敗回滾共用）；15.17：多取 sort_order，照它排序
+  // 讀取登入者已儲存的清單。
   function loadWatchlist() {
     const owner = session;
     rest("/watchlist?select=code,added_at,sort_order&order=sort_order.asc,added_at.desc", "GET", session.access_token)
@@ -412,8 +461,15 @@
   }
 
   function initSession() {
+    onDragEnd();
+    beforeEdit = null;
+    saving = false;
+    $("watchlist-error").textContent = "";
+    following = {};
+    session = null;
+    renderAll();
     const s = loadSession();
-    if (!s) { session = null; following = {}; renderAll(); return; }
+    if (!s) return;
     if (globalThis.StockAuth.isExpired(s, cfg.refresh_skew_seconds)) {
       auth.refresh(s.refresh_token).then(function (r) {
         if (!r.ok || !r.session) { clearSession(); session = null; following = {}; renderAll(); msg("Session expired. Please sign in again.", "err"); return; }
@@ -435,11 +491,20 @@
   })();
 
   $("stock-q").addEventListener("input", renderResults);
-  // 15.18：Edit／Cancel edit 開關——切編輯模式重畫清單（Remove＋把手顯隱）
   $("watchlist-edit").addEventListener("click", function () {
-    if (!session) return;
-    editMode = !editMode;
+    if (!session || beforeEdit || pendingWrites) return;
+    beforeEdit = following;
+    following = { ...beforeEdit };
     renderWatchlist();
+  });
+  $("watchlist-save").addEventListener("click", saveEdits);
+  $("watchlist-cancel").addEventListener("click", function () {
+    if (!beforeEdit || saving) return;
+    onDragEnd();
+    following = beforeEdit;
+    beforeEdit = null;
+    $("watchlist-error").textContent = "";
+    renderAll();
   });
   // session-bar 清身分時發這支事件（登出／whoami 403／refresh 失敗）→ 清單立刻收掉（SPEC 15.5）
   window.addEventListener("stock-session-cleared", initSession);

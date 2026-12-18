@@ -75,6 +75,12 @@ kbd { right:12px; padding:1px 7px; font-family:inherit; font-size:12px; border:1
 .wl-head h2 { font-weight:600; letter-spacing:0; color:var(--fg); padding-right:0; }
 .wl-head { gap:0; }
 .wl-head button.small { font-size:12px; padding:4px 7px; }
+.wl-actions { display:flex; gap:8px; padding:4px 8px 0; }
+.wl-actions button { flex:1; padding:7px 4px; font-size:13px; }
+#watchlist-error:not(:empty) { padding:8px; font-size:13px; color:var(--err); }
+#watchlist-rows li:has(.drag-handle) { flex-wrap:nowrap; gap:6px; padding-inline:6px; }
+#watchlist-rows .drag-handle { margin:0; }
+#watchlist-rows li:has(.drag-handle) .stock-name { min-width:0; }
 #watchlist-guest, #watchlist-rows .hint { color:var(--muted); font-size:14px; padding:2px 15px; }
 #watchlist-rows li { font-size:13px; flex-wrap:wrap; overflow-wrap:anywhere; gap:2px 6px; padding:9px 10px; font-variant-numeric:tabular-nums; }
 #watchlist-rows .row-link .stock-name { width:100%; }
