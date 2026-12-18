@@ -1,5 +1,5 @@
 /* js/watchlist.js —— 工具頁的「查股＋個人關注清單」（SPEC 15，U4 開工）
-   只載入在 /stock-analysis/（其他頁面不引這支）。
+   首頁、清單頁和個股頁共用。
 
    兩個資料源：
    - 搜尋清單＝cfg.stock_list_path（/data/stock-list.json）：進 git 的靜態檔，
@@ -16,7 +16,7 @@
   const cfg = window.STOCK_CONFIG;
   const auth = globalThis.StockAuth.makeClient(cfg);
   const $ = function (id) { return document.getElementById(id); };
-  const NEXT = "/stock-analysis/";
+  const NEXT = window.marketData ? location.pathname + location.search : "/stock-analysis/";
 
   function msg(text, kind) {
     const el = $("msg");
@@ -124,7 +124,24 @@
     b.textContent = editMode ? "Cancel edit" : "Edit";
   }
 
+  const follow = $("follow");
+  if (follow) {
+    follow.onclick = () => {
+      const code = window.marketData.code;
+      if (following[code]) removeStock(code);
+      else addStock(code);
+    };
+  }
+
   function renderWatchlist() {
+    if (follow) {
+      const code = window.marketData.code;
+      follow.hidden = !stocks.some(s => s.code === code);
+      const saved = !!following[code];
+      follow.setAttribute("aria-pressed", String(saved));
+      follow.lastChild.textContent = saved ? "Following" : "Add to watchlist";
+      follow.title = saved ? "Remove from watchlist" : "Add to watchlist";
+    }
     const ul = $("watchlist-rows");
     const guest = $("watchlist-guest");
     ul.textContent = "";
@@ -158,6 +175,11 @@
       // （15.23 把價做成連結被否決：color:inherit 權重蓋掉漲跌色 → 全黑）
       if (!editMode) {
         li.classList.add("row-link");
+        li.tabIndex = 0;
+        li.setAttribute("role", "link");
+        li.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") location.href = stockUrl(r.code);
+        });
         li.addEventListener("click", function () { location.href = stockUrl(r.code); });
       }
       // 15.20：檢視模式（非編輯）顯示最新收盤（15.21 起靠最右；15.25 起每列不顯示日期）；
@@ -332,26 +354,28 @@
 
   // ---- 初始化 ----
   function loadStocks() {
-    return fetch(cfg.stock_list_path).then(function (res) { return res.text(); })
-      .then(function (text) {
-        try { stocks = JSON.parse(text) || []; } catch (e) { stocks = []; }
-        renderResults();
-      }).catch(function () { stocks = []; });
+    const data = window.marketData?.stocks || fetch(cfg.stock_list_path).then(res => res.text()).then(JSON.parse);
+    return data.then(function (value) {
+        stocks = value || [];
+        renderAll();
+      }).catch(function () { stocks = []; msg("Could not load stocks. Please refresh.", "err"); });
   }
 
   // 15.20：最新價摘要是展示用——拿不到就 quietly 空（清單功能不依賴它，不報錯）
   function loadLatest() {
-    return fetch(cfg.latest_path).then(function (res) { return res.text(); })
-      .then(function (text) {
-        try { latest = JSON.parse(text) || {}; } catch (e) { latest = {}; }
+    const data = window.marketData?.latest || fetch(cfg.latest_path).then(res => res.text()).then(JSON.parse);
+    return data.then(function (value) {
+        latest = value || {};
         renderWatchlist();
       }).catch(function () { latest = {}; });
   }
 
   // 拉清單（開場與拖曳失敗回滾共用）；15.17：多取 sort_order，照它排序
   function loadWatchlist() {
+    const owner = session;
     rest("/watchlist?select=code,added_at,sort_order&order=sort_order.asc,added_at.desc", "GET", session.access_token)
       .then(function (r) {
+        if (session !== owner) return;
         following = {};
         if (!r.ok) {
           // 例如表還沒建（PGRST205 → 404）、或 sort_order 欄還沒加（PGRST204 → 400）：照實顯示，不假裝是空清單
@@ -403,6 +427,7 @@
 
   // 15.25：今日日期（本機時間 YYYY-MM-DD）顯示在 Find a stock 上面
   (function () {
+    if (window.marketData) return;
     const d = new Date();
     $("page-date").textContent = d.getFullYear() + "-"
       + String(d.getMonth() + 1).padStart(2, "0") + "-"
@@ -418,6 +443,7 @@
   });
   // session-bar 清身分時發這支事件（登出／whoami 403／refresh 失敗）→ 清單立刻收掉（SPEC 15.5）
   window.addEventListener("stock-session-cleared", initSession);
+  window.addEventListener("pageshow", event => { if (event.persisted) initSession(); });
 
   loadStocks();
   loadLatest();

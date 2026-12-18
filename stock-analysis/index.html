@@ -3,54 +3,75 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stock Analysis</title>
+<meta name="theme-color" content="#081219">
+<title>Taiwan Market | zhufacheng</title>
+<link rel="icon" href="/css/brand.svg">
 <link rel="stylesheet" href="/css/styles.css">
+<link rel="stylesheet" href="/css/dashboard.css">
 </head>
-<body>
-<header class="topbar">
-  <!-- 標題是回首頁的連結：站體拆成多頁後需要一條回頭路 -->
-  <h1><a href="/">stock-analysis</a></h1>
-  <!-- 與首頁同一組按鈕（只兩顆）：表單在 /account/，next 記下這一頁 → 登入成功跳回工具頁 -->
+<body class="dashboard">
+<header class="app-bar">
+  <div class="brand">
+    <a href="/">zhufacheng</a>
+    <button id="menu" aria-controls="sidebar" aria-label="Toggle sidebar"></button>
+  </div>
+  <div class="search" role="search">
+    <h2>Find a stock <span class="h2-sub">(Stock code or name)</span></h2>
+    <input id="stock-q" type="search" autocomplete="off" placeholder="Search stocks or ETFs" aria-label="Stock code or name" aria-controls="stock-results" aria-keyshortcuts="Control+k Meta+k">
+    <kbd>Ctrl K</kbd>
+    <ul id="stock-results" class="stock-results"></ul>
+  </div>
   <div class="row" id="auth-guest">
-    <a class="btn" href="/account/?tab=signin&amp;next=%2Fstock-analysis%2F">Sign in</a>
-    <a class="btn" href="/account/?tab=signup&amp;next=%2Fstock-analysis%2F">Sign up</a>
+    <a href="/account/?tab=signin&amp;next=%2Fstock-analysis%2F">Sign in</a>
+    <a class="primary" href="/account/?tab=signup&amp;next=%2Fstock-analysis%2F">Sign up</a>
   </div>
   <div class="row" id="auth-user" hidden>
     <a id="who-text" href="/profile/">Loading…</a>
     <button type="button" id="btn-logout">Sign out</button>
   </div>
 </header>
-
-<!-- 15.25／15.26：今日日期（JS 寫入，本機時間）在頁面標題下面、卡框外面 -->
-<div id="page-date" class="page-date"></div>
-
-<!-- 分析內容（U1～U4）挂在這裡：U4 已動工（SPEC 15），其餘未動 -->
-<p id="msg" class="msg" role="status" aria-live="polite"></p>
-<noscript><p class="msg">This page needs JavaScript (to reach Supabase).</p></noscript>
-
-<!-- 查股＋個人關注清單（SPEC 15）：搜尋公開，Add／Remove／看清單要登入 -->
-<section class="card">
-  <!-- 15.26：標題＋搜尋欄說明合併成一行（小括號） -->
-  <h2>Find a stock <span class="h2-sub">(Stock code or name)</span></h2>
-  <input id="stock-q" type="text" autocomplete="off" placeholder="e.g. 2330" aria-label="Stock code or name">
-  <ul id="stock-results" class="stock-results"></ul>
-</section>
-
-<section class="card">
-  <!-- 15.18：標題右邊 Edit 鈕，切「顯示 Remove＋拖曳把手」的編輯模式 -->
-  <div class="row wl-head">
-    <h2>My watchlist</h2>
-    <button type="button" id="watchlist-edit" class="small" hidden>Edit</button>
+<aside id="sidebar">
+  <nav aria-label="Market" id="market-nav"></nav>
+  <section class="watch">
+    <div class="row wl-head">
+      <h2>My watchlist</h2>
+      <button type="button" id="watchlist-edit" class="small" hidden>Edit</button>
+    </div>
+    <p id="watchlist-guest"><a>Sign in</a> to view your watchlist.</p>
+    <ul id="watchlist-rows" class="stock-results" hidden></ul>
+  </section>
+  <a class="settings" href="/profile/">Settings</a>
+</aside>
+<div id="shade" hidden></div>
+<main>
+  <p id="msg" class="msg" role="status"></p>
+  <noscript>Enable JavaScript to view market data.</noscript>
+  <div class="heading">
+    <h1 id="page-title">Market overview</h1>
+    <div class="date"><span id="page-date"></span></div>
   </div>
-  <p id="watchlist-guest" class="hint">Sign in to view your watchlist.</p>
-  <ul id="watchlist-rows" class="stock-results" hidden></ul>
-</section>
-
-<!-- 路徑全用根絕對：本檔在 /stock-analysis/，相對路徑會指到 /stock-analysis/css/ 而 404 -->
+  <section class="card history">
+    <div id="chart-bar">
+      <div>
+        <h2>TAIEX <span lang="zh-Hant">加權指數</span></h2>
+        <p id="chart-note" class="hint"></p>
+      </div>
+      <div id="ranges" role="group" aria-label="Chart range"></div>
+    </div>
+    <div id="chart"></div>
+    <div class="chart-foot">
+      <span id="extremes"></span>
+      <button type="button" id="zoom-reset" class="small" hidden>Reset zoom</button>
+    </div>
+  </section>
+  <section class="card quotes" id="quotes" aria-label="Market quotes"></section>
+</main>
 <script src="/config.js"></script>
 <script src="/config.local.js"></script>
 <script src="/js/auth-api.js"></script>
 <script src="/js/session-bar.js"></script>
+<script src="/js/dashboard.js"></script>
 <script src="/js/watchlist.js"></script>
+<script src="/js/stock.js"></script>
 </body>
 </html>

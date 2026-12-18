@@ -21,7 +21,9 @@
 (function () {
   "use strict";
 
-  const code = (new URLSearchParams(location.search).get("code") || "").trim();
+  const market = globalThis.marketData;
+  if (market && !market.chart) return;
+  const code = market ? market.code : (new URLSearchParams(location.search).get("code") || "").trim();
   const title = document.getElementById("stock-title");
   const note = document.getElementById("stock-note");
   const chartEl = document.getElementById("chart");
@@ -33,7 +35,9 @@
   const DIV_FIRST = 7; // 默認只露 7 筆，其餘收進 .d-more（15.15）
 
   // 圖形幾何（viewBox 座標）與縮放下限
-  const W = 720, H = 320;
+  let W = 720, H = 320;
+  const ranges = document.getElementById("ranges");
+  let selectedDays = 90;
   const PAD = { t: 14, r: 12, b: 26, l: 52 };
   const READOUT_MIN_X = 2; // 讀數左緣離 viewBox 左緣的最小距離（見 labelBg 的右推）
   const DAY = 86400000;
@@ -52,6 +56,7 @@
   let lastLo = null;
 
   function unknown() {
+    if (!title) { chartNote.textContent = "No price data."; return; }
     title.textContent = code || "Stock";
     note.textContent = code ? "This stock is not in the database yet." : "No stock selected.";
     chartNote.textContent = "No price data.";
@@ -60,17 +65,17 @@
 
   if (!code) { unknown(); return; }
 
-  fetch("/data/stock-list.json").then(function (res) { return res.text(); })
-    .then(function (text) {
-      let stocks = [];
-      try { stocks = JSON.parse(text) || []; } catch (e) { stocks = []; }
+  const directory = market?.stocks || fetch("/data/stock-list.json").then(res => res.text()).then(JSON.parse);
+  directory.then(function (stocks) {
       const s = stocks.filter(function (x) { return x.code === code; })[0];
       if (!s) { unknown(); return; }
-      title.textContent = s.code + " " + s.name;
-      document.title = s.code + " " + s.name;
-      note.textContent = "";
+      if (title) {
+        title.textContent = s.code + " " + s.name;
+        document.title = s.code + " " + s.name;
+        note.textContent = "";
+      }
       loadPrice(s.code, s.name);
-      loadDividends(s.code, s.name);
+      if (divEl && s.kind !== "index") loadDividends(s.code, s.name);
       loadLatest(s.code);
     })
     .catch(function () { unknown(); });
@@ -88,10 +93,26 @@
         // 開頁預設＝最新 3 個月；整段資料不足 3 個月就整段顯示
         view = { a: Math.max(full.a, full.b - INIT_SPAN), b: full.b };
         bindChartEvents();
+        if (ranges) {
+          for (const [label, days] of [["1M",30],["3M",90],["6M",180],["1Y",365],["5Y",1826],["All",0]]) {
+            const button = document.createElement("button");
+            button.textContent = label;
+            button.dataset.days = days;
+            button.onclick = () => setView(days ? full.b-days*DAY : full.a, full.b, days);
+            ranges.append(button);
+          }
+          new ResizeObserver(() => {
+            const width = chartEl.clientWidth;
+            if (width && W !== width) {
+              W = width;
+              H = Math.max(216, Math.min(320, Math.round(W * .285)));
+              renderChart();
+            }
+          }).observe(chartEl);
+        }
         renderChart();
-        // 15.19：準星一開始就指著最新收盤點（view.b＝全史最右＝資料末列）；
-        // 之後照舊：滑鼠跟手、離開收起，縮放／平移重畫後不畫
-        drawHover(nearest(view.b));
+        // 儀表板已顯示最新價與末端圓點，滑鼠移入時再顯示準星。
+        if (!ranges) drawHover(nearest(view.b));
       })
       .catch(function () { chartNote.textContent = "No price data."; });
   }
@@ -149,13 +170,8 @@
   // 固定為**全域最新**，不隨縮放視窗變（High/Low 照舊隨視窗重算）→ 只重組這行文字，不重畫圖，
   // 免得重畫把 15.19 開頁就畫好的準星弄掉。
   function loadLatest(c) {
-    fetch("/data/latest.json").then(function (res) {
-      if (res.status < 200 || res.status >= 300) throw new Error("http " + res.status);
-      return res.text();
-    })
-      .then(function (text) {
-        let all = {};
-        try { all = JSON.parse(text) || {}; } catch (e) { all = {}; }
+    const quotes = market?.latest || fetch("/data/latest.json").then(res => res.text()).then(JSON.parse);
+    quotes.then(function (all) {
         const l = all[c];
         if (!l || typeof l.close !== "number") return; // 库里沒這筆 → 這行只有 High/Low
         latestEntry = l;
@@ -174,7 +190,7 @@
     divExpand.hidden = false; // 收放都是這顆鈕的事，出現後不收回
     divExpand.textContent = open ? "Show less" : "Show all";
   }
-  divExpand.addEventListener("click", function () { setDivExpanded(!divOpen); });
+  divExpand?.addEventListener("click", function () { setDivExpanded(!divOpen); });
 
   // price.csv 首列是表頭；日期,收盤價；壞列跳過
   function parseCsv(text) {
@@ -217,13 +233,16 @@
   // 重畫：X＝view 時間範圍、Y＝可見點位的 min/max（照實縮放）
   function renderChart() {
     if (currentSvg) { chartEl.removeChild(currentSvg); currentSvg = null; }
+    if (ranges) {
+      for (const btn of ranges.children) btn.setAttribute("aria-pressed", String(Number(btn.dataset.days) === selectedDays));
+    }
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", "0 0 " + W + " " + H);
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", "Price history chart");
     currentSvg = svg;
 
-    // 可見點位（兩端各多留一天，讓折線接到畫面邊緣）
+    // 兩端多留一天讓折線接到邊緣，再將線與填色裁切於繪圖區內。
     const vis = [];
     for (let i = 0; i < pts.length; i++) {
       const t = pts[i].t;
@@ -234,6 +253,9 @@
     for (let i = 0; i < vis.length; i++) {
       if (vis[i].p < pmin) pmin = vis[i].p;
       if (vis[i].p > pmax) pmax = vis[i].p;
+    }
+    if (!vis.length) {
+      pmin = pmax = nearest(view.a).p;
     }
     const span = (pmax - pmin) || 1;
     pmin -= span * 0.05;
@@ -257,10 +279,13 @@
       const p = pmin + (pmax - pmin) * i / 3;
       const y = Y(p);
       svg.appendChild(make("line", { x1: PAD.l, y1: y, x2: W - PAD.r, y2: y, stroke: "#e5e5e5" }));
-      svg.appendChild(label(PAD.l - 6, y + 4, p >= 100 ? Math.round(p) : p.toFixed(1), "end"));
+      svg.appendChild(label(PAD.l - 6, y + 4, p >= 100 ? Math.round(p).toLocaleString("en-US") : p.toFixed(1), "end"));
     }
     // X 軸：標記間距隨可見範圍變
-    xTicks(view.a, view.b).forEach(function (tk) {
+    const ticks = xTicks(view.a, view.b);
+    const step = Math.ceil(ticks.length / Math.max(2, Math.floor((W-PAD.l)/72)));
+    ticks.forEach(function (tk, i) {
+      if (ranges && (i % step || X(tk.t) > W-24)) return;
       const x = X(tk.t);
       svg.appendChild(make("line", { x1: x, y1: H - PAD.b, x2: x, y2: H - PAD.b + 4, stroke: "#999" }));
       svg.appendChild(label(x, H - PAD.b + 16, tk.label));
@@ -269,6 +294,22 @@
     let points = "";
     for (let i = 0; i < vis.length; i++) {
       points += X(vis[i].t).toFixed(1) + "," + Y(vis[i].p).toFixed(1) + " ";
+    }
+    if (ranges && vis.length) {
+      const clip = make("clipPath", {id:"plot-area"});
+      clip.appendChild(make("rect", {x:PAD.l, y:0, width:W-PAD.l-PAD.r, height:H-PAD.b}));
+      svg.appendChild(clip);
+      const fill = make("linearGradient", {id:"area", x1:0, y1:0, x2:0, y2:1});
+      fill.appendChild(make("stop", {offset:0, "stop-color":"#10dacf","stop-opacity":.32}));
+      fill.appendChild(make("stop", {offset:1, "stop-color":"#10dacf","stop-opacity":0}));
+      svg.appendChild(fill);
+      const end = vis[vis.length - 1];
+      const base = H - PAD.b;
+      svg.appendChild(make("polygon", {points:points + X(end.t)+","+base+" "+X(vis[0].t)+","+base, fill:"url(#area)"}));
+      if (end.t === full.b) {
+        svg.appendChild(make("circle", {cx:X(end.t), cy:Y(end.p), r:8, fill:"#22e4d0", opacity:.18}));
+        svg.appendChild(make("circle", {cx:X(end.t), cy:Y(end.p), r:3.5, fill:"#22e4d0"}));
+      }
     }
     svg.appendChild(make("polyline", { points: points, fill: "none", stroke: "#1c1c1c", "stroke-width": 1.2 }));
 
@@ -284,13 +325,13 @@
       svg.appendChild(make("circle", { cx: X(hi.t), cy: Y(hi.p), r: 4, fill: "#a12626" }));
       const hiLbl = make("text", { x: X(hi.t), y: Y(hi.p) - 8, "font-size": 11, "font-weight": 600, fill: "#a12626", "text-anchor": "middle" });
       hiLbl.textContent = fmtPrice(hi.p);
-      svg.appendChild(hiLbl);
+      if (!ranges) svg.appendChild(hiLbl);
     }
     if (lo) {
       svg.appendChild(make("circle", { cx: X(lo.t), cy: Y(lo.p), r: 4, fill: "#1a6b34" }));
       const loLbl = make("text", { x: X(lo.t), y: Y(lo.p) + 15, "font-size": 11, "font-weight": 600, fill: "#1a6b34", "text-anchor": "middle" });
       loLbl.textContent = fmtPrice(lo.p);
-      svg.appendChild(loLbl);
+      if (!ranges) svg.appendChild(loLbl);
     }
     lastHi = hi;
     lastLo = lo;
@@ -318,6 +359,16 @@
     if (lastHi && lastLo) {
       segs.push('<span class="hi">High ' + fmtPrice(lastHi.p) + " (" + isoDate(lastHi.t) + ")</span>");
       segs.push('<span class="lo">Low ' + fmtPrice(lastLo.p) + " (" + isoDate(lastLo.t) + ")</span>");
+    }
+    if (ranges) {
+      if (l) {
+        const delta = l.close - l.prev;
+        const dir = delta > 0 ? "up" : delta < 0 ? "down" : "";
+        chartNote.innerHTML = "<strong>" + fmtPrice(l.close) + "</strong>" +
+          (l.prev > 0 ? '<span class="'+dir+'">' + fmtSigned(delta) + ' (' + fmtSigned(delta/l.prev*100,"%") + ')</span>' : "");
+      } else chartNote.textContent = lastHi ? "" : "No price data.";
+      document.getElementById("extremes").innerHTML = segs.slice(l ? 1 : 0).join(" ");
+      return;
     }
     if (segs.length) chartNote.innerHTML = segs.join(" \u00b7 ");
     else chartNote.textContent = "No price data.";
@@ -356,7 +407,8 @@
   }
 
   // 改 view：收斂到 7 天～全範圍，並重畫
-  function setView(a, b) {
+  function setView(a, b, days = null) {
+    selectedDays = days;
     let span = b - a;
     if (!(span > 0)) return;
     if (span < MIN_SPAN) { const c = (a + b) / 2; a = c - MIN_SPAN / 2; b = c + MIN_SPAN / 2; span = MIN_SPAN; }
@@ -380,6 +432,7 @@
   function drawHover(pt) {
     if (!currentSvg || !viewScale) return;
     if (hoverG && hoverG.parentNode) hoverG.parentNode.removeChild(hoverG);
+    if (pt.t < view.a || pt.t > view.b) return;
     const x = PAD.l + (pt.t - viewScale.x0) / ((viewScale.x1 - viewScale.x0) || 1) * (W - PAD.l - PAD.r);
     const y = H - PAD.b - (pt.p - viewScale.pmin) / (viewScale.pmax - viewScale.pmin) * (H - PAD.t - PAD.b);
     hoverG = document.createElementNS(NS, "g");
@@ -492,8 +545,8 @@
     window.addEventListener("mouseup", function () { drag = null; });
 
     // 雙擊復原；Reset zoom 鈕（手機沒有雙擊）
-    chartEl.addEventListener("dblclick", function () { setView(full.a, full.b); });
-    resetBtn.addEventListener("click", function () { setView(full.a, full.b); });
+    chartEl.addEventListener("dblclick", function () { setView(full.a, full.b, 0); });
+    resetBtn.addEventListener("click", function () { setView(full.a, full.b, 0); });
 
     // 觸控：單指平移、兩指縮放
     let touch = null;

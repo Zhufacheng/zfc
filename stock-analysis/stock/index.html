@@ -3,30 +3,83 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stock</title>
+<meta name="theme-color" content="#081219">
+<title>Stock | zhufacheng</title>
+<link rel="icon" href="/css/brand.svg">
 <link rel="stylesheet" href="/css/styles.css">
+<link rel="stylesheet" href="/css/dashboard.css">
 </head>
-<body>
-<!-- 返回鈕（SPEC 15.6）：回工具頁。是連結不是 history.back()，直接開這個網址也有回頭路 -->
-<a class="btn" href="/stock-analysis/">&larr; Back</a>
-<h1 id="stock-title">Stock</h1>
-<p id="stock-note" class="hint"></p>
-<section class="card">
-  <div class="row" id="chart-bar">
-    <h2>Price history</h2>
-    <button type="button" id="zoom-reset" class="small" hidden>Reset zoom</button>
+<body class="dashboard">
+<header class="app-bar">
+  <div class="brand">
+    <a href="/">zhufacheng</a>
+    <button id="menu" aria-controls="sidebar" aria-label="Toggle sidebar"></button>
   </div>
-  <p id="chart-note" class="hint"></p>
-  <div id="chart"></div>
-</section>
-<!-- 股利（SPEC 15.14）：讀 data/<code>_<name>/dividend.csv，一列＝一次除息事件，最新在最上；
-     默認只露 7 筆，Show all 展開全部（15.15） -->
-<section class="card">
-  <h2>Dividends</h2>
-  <ul id="dividends" class="dividend-list"></ul>
-  <button type="button" id="dividends-expand" class="small" hidden>Show all</button>
-  <p id="dividend-note" class="hint"></p>
-</section>
+  <div class="search" role="search">
+    <h2>Find a stock <span class="h2-sub">(Stock code or name)</span></h2>
+    <input id="stock-q" type="search" autocomplete="off" placeholder="Search stocks or ETFs" aria-label="Stock code or name" aria-controls="stock-results" aria-keyshortcuts="Control+k Meta+k">
+    <kbd>Ctrl K</kbd>
+    <ul id="stock-results" class="stock-results"></ul>
+  </div>
+  <div class="row" id="auth-guest">
+    <a href="/account/?tab=signin&amp;next=%2Fstock-analysis%2Fstock%2F">Sign in</a>
+    <a class="primary" href="/account/?tab=signup&amp;next=%2Fstock-analysis%2Fstock%2F">Sign up</a>
+  </div>
+  <div class="row" id="auth-user" hidden>
+    <a id="who-text" href="/profile/">Loading…</a>
+    <button type="button" id="btn-logout">Sign out</button>
+  </div>
+</header>
+<aside id="sidebar">
+  <nav aria-label="Market" id="market-nav"></nav>
+  <section class="watch">
+    <div class="row wl-head">
+      <h2>My watchlist</h2>
+      <button type="button" id="watchlist-edit" class="small" hidden>Edit</button>
+    </div>
+    <p id="watchlist-guest"><a>Sign in</a> to view your watchlist.</p>
+    <ul id="watchlist-rows" class="stock-results" hidden></ul>
+  </section>
+  <a class="settings" href="/profile/">Settings</a>
+</aside>
+<div id="shade" hidden></div>
+<main>
+  <p id="msg" class="msg" role="status"></p>
+  <noscript>Enable JavaScript to view market data.</noscript>
+  <div class="heading">
+    <a class="btn" href="/stock-analysis/">&larr; Back to overview</a>
+    <h1 id="stock-title">Stock</h1>
+    <button id="follow" hidden>Add to watchlist</button>
+    <p id="stock-note" class="hint"></p>
+    <div class="date"><span id="page-date"></span></div>
+  </div>
+  <section class="card history">
+    <div id="chart-bar">
+      <div>
+        <h2>Price history</h2>
+        <p id="chart-note" class="hint"></p>
+      </div>
+      <div id="ranges" role="group" aria-label="Chart range"></div>
+    </div>
+    <div id="chart"></div>
+    <div class="chart-foot">
+      <span id="extremes"></span>
+      <button type="button" id="zoom-reset" class="small" hidden>Reset zoom</button>
+    </div>
+  </section>
+  <section class="card dividends">
+    <h2>Dividends</h2>
+    <ul id="dividends" class="dividend-list"></ul>
+    <button type="button" id="dividends-expand" class="small" hidden>Show all</button>
+    <p id="dividend-note" class="hint"></p>
+  </section>
+</main>
+<script src="/config.js"></script>
+<script src="/config.local.js"></script>
+<script src="/js/auth-api.js"></script>
+<script src="/js/session-bar.js"></script>
+<script src="/js/dashboard.js"></script>
+<script src="/js/watchlist.js"></script>
 <script src="/js/stock.js"></script>
 </body>
 </html>

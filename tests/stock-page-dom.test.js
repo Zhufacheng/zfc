@@ -149,6 +149,17 @@ function loadPage(opts) {
     Promise: Promise, Math: Math, Date: Date, JSON: JSON,
     setTimeout: setTimeout, setImmediate: setImmediate
   };
+  if (o.dashboard) {
+    els.ranges = makeEl("ranges");
+    els.ranges.append = els.ranges.appendChild;
+    els.extremes = makeEl("extremes");
+    sandbox.ResizeObserver = class { observe() {} };
+    sandbox.marketData = {
+      chart: true, code: "2330",
+      stocks: Promise.resolve([{code:"2330", name:"台積電", kind:"stock"}]),
+      latest: Promise.resolve({"2330": {close: 2010, prev: 2000}})
+    };
+  }
   sandbox.globalThis = sandbox;
   sandbox.window = sandbox;
   const ctx = vm.createContext(sandbox);
@@ -801,4 +812,22 @@ test("股利：檔不存在 → No dividend data.，不列清單、無 Show all 
   assert.match(p.els["dividend-note"].textContent, /No dividend data/);
   assert.strictEqual(p.els["dividends-expand"].hidden, true, "沒有股利 → 沒有 Show all 鈕");
   assert.ok(svgOf(p), "圖表照樣畫");
+});
+
+test("Dashboard shares the directory and latest prices and resets ranges", async () => {
+  const page = loadPage({dashboard:true});
+  await page.flush();
+  const controls = page.els.ranges.children;
+  assert.deepEqual(controls.map(b => b.textContent), ["1M","3M","6M","1Y","5Y","All"]);
+  assert.equal(controls[1].getAttribute("aria-pressed"), "true");
+  assert.match(page.els["chart-note"].textContent, /2,010.00/);
+  assert.match(page.els.extremes.textContent, /High .*Low /);
+  assert.ok(!page.calls.some(c => c.url.endsWith(".json")));
+  const original = countPoints(page);
+  controls[0].onclick();
+  assert.ok(countPoints(page) < original);
+  assert.equal(controls[0].getAttribute("aria-pressed"), "true");
+  page.els["zoom-reset"].dispatch("click");
+  assert.ok(countPoints(page) > original);
+  assert.equal(controls[5].getAttribute("aria-pressed"), "true");
 });

@@ -3,35 +3,75 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>zhufacheng</title>
+<meta name="theme-color" content="#081219">
+<title>Taiwan Market | zhufacheng</title>
+<link rel="icon" href="/css/brand.svg">
 <link rel="stylesheet" href="/css/styles.css">
+<link rel="stylesheet" href="/css/dashboard.css">
 </head>
-<body>
-<header class="topbar">
-  <h1>zhufacheng</h1>
-  <!-- 右上角只有按鈕：表單全在 /account/（2026-11-30 使用者裁決）。
-       ?tab= 選帳號頁要顯示哪一格，next=%2F 記下從首頁來 → 登入成功跳回首頁。
-       忘記密碼不在這裡：它排在帳號頁登入表單的 Sign in 鈕右邊。 -->
+<body class="dashboard">
+<header class="app-bar">
+  <div class="brand">
+    <a href="/">zhufacheng</a>
+    <button id="menu" aria-controls="sidebar" aria-label="Toggle sidebar"></button>
+  </div>
+  <div class="search" role="search">
+    <h2>Find a stock <span class="h2-sub">(Stock code or name)</span></h2>
+    <input id="stock-q" type="search" autocomplete="off" placeholder="Search stocks or ETFs" aria-label="Stock code or name" aria-controls="stock-results" aria-keyshortcuts="Control+k Meta+k">
+    <kbd>Ctrl K</kbd>
+    <ul id="stock-results" class="stock-results"></ul>
+  </div>
   <div class="row" id="auth-guest">
-    <a class="btn" href="/account/?tab=signin&amp;next=%2F">Sign in</a>
-    <a class="btn" href="/account/?tab=signup&amp;next=%2F">Sign up</a>
+    <a href="/account/?tab=signin&amp;next=%2F">Sign in</a>
+    <a class="primary" href="/account/?tab=signup&amp;next=%2F">Sign up</a>
   </div>
   <div class="row" id="auth-user" hidden>
     <a id="who-text" href="/profile/">Loading…</a>
     <button type="button" id="btn-logout">Sign out</button>
   </div>
 </header>
-
-<nav class="card">
-  <a class="entry" href="/stock-analysis/">stock-analysis</a>
-</nav>
-
-<p id="msg" class="msg" role="status" aria-live="polite"></p>
-<noscript><p class="msg">This page needs JavaScript (to reach Supabase).</p></noscript>
-
+<aside id="sidebar">
+  <nav aria-label="Market" id="market-nav"></nav>
+  <section class="watch">
+    <div class="row wl-head">
+      <h2>My watchlist</h2>
+      <button type="button" id="watchlist-edit" class="small" hidden>Edit</button>
+    </div>
+    <p id="watchlist-guest"><a>Sign in</a> to view your watchlist.</p>
+    <ul id="watchlist-rows" class="stock-results" hidden></ul>
+  </section>
+  <a class="settings" href="/profile/">Settings</a>
+</aside>
+<div id="shade" hidden></div>
+<main>
+  <p id="msg" class="msg" role="status"></p>
+  <noscript>Enable JavaScript to view market data.</noscript>
+  <div class="heading">
+    <h1 id="page-title">Market overview</h1>
+    <div class="date"><span id="page-date"></span></div>
+  </div>
+  <section class="card history">
+    <div id="chart-bar">
+      <div>
+        <h2>TAIEX <span lang="zh-Hant">加權指數</span></h2>
+        <p id="chart-note" class="hint"></p>
+      </div>
+      <div id="ranges" role="group" aria-label="Chart range"></div>
+    </div>
+    <div id="chart"></div>
+    <div class="chart-foot">
+      <span id="extremes"></span>
+      <button type="button" id="zoom-reset" class="small" hidden>Reset zoom</button>
+    </div>
+  </section>
+  <section class="card quotes" id="quotes" aria-label="Market quotes"></section>
+</main>
 <script src="/config.js"></script>
 <script src="/config.local.js"></script>
 <script src="/js/auth-api.js"></script>
 <script src="/js/session-bar.js"></script>
+<script src="/js/dashboard.js"></script>
+<script src="/js/watchlist.js"></script>
+<script src="/js/stock.js"></script>
 </body>
 </html>
