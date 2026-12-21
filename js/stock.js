@@ -412,7 +412,8 @@
     let span = b - a;
     if (!(span > 0)) return;
     if (span < MIN_SPAN) { const c = (a + b) / 2; a = c - MIN_SPAN / 2; b = c + MIN_SPAN / 2; span = MIN_SPAN; }
-    if (span >= full.b - full.a) {
+    // 反向滾輪縮放可能留下不足一毫秒的浮點誤差。
+    if (Math.round(span) >= full.b - full.a) {
       view = { a: full.a, b: full.b };
     } else {
       if (a < full.a) { a = full.a; b = a + span; }
