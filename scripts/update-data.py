@@ -28,7 +28,7 @@ def get_json(url):
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
                 return json.load(response)
-        except (IncompleteRead, TimeoutError, ConnectionError, json.JSONDecodeError, urllib.error.HTTPError) as error:
+        except (IncompleteRead, TimeoutError, ConnectionError, json.JSONDecodeError, urllib.error.URLError) as error:
             if attempt == 2:
                 raise RuntimeError(f"無法讀取完整日報：{url}") from error
             print(f"官方回應中斷，第 {attempt + 1} 次重試：{url}")
@@ -70,10 +70,7 @@ def daily_quotes(market, day, expected):
         raise ValueError(f"{day} {market}: 官方日報尚未公布或日期不符")
 
     code_field, price_field, volume_field = REPORTS[market]
-    seen = set()
-    quotes = {}
-    no_trade = 0
-    no_close = 0
+    rows_by_code = {}
     for table in payload["tables"]:
         fields = table.get("fields", [])
         if code_field not in fields or price_field not in fields:
@@ -82,22 +79,54 @@ def daily_quotes(market, day, expected):
         if market != "twse" and int(table["totalCount"]) != len(rows):
             raise ValueError(f"{day} {market}: 日報回傳筆數與官方總筆數不符")
         code_col, price_col, volume_col = map(fields.index, (code_field, price_field, volume_field))
+        name_col = fields.index("名稱" if market == "tpex" else "證券名稱")
         for row in rows:
             code = row[code_col].strip()
             if code not in expected:
                 continue
-            if code in seen:
+            if code in rows_by_code:
                 raise ValueError(f"{day} {market}: 官方日報重複列出 {code}")
-            seen.add(code)
-            if positive(row[volume_col]) is None:
-                no_trade += 1
-                continue
-            price = positive(row[price_col])
-            if price is None:
-                # 例如上市只有零股成交時，官方仍可能用「--」表示無收盤價。
-                no_close += 1
-                continue
-            quotes[code] = price
+            rows_by_code[code] = (row[name_col].strip(), row[volume_col], row[price_col])
+    return rows_by_code
+
+
+def reconcile_reports(day, roster, names, reports):
+    # 先按當天三份日報核對轉板。只有代碼、名稱相符且市場唯一才調整名錄。
+    locations = {}
+    for market, rows in reports.items():
+        for code in rows:
+            if code in locations:
+                raise ValueError(f"{day} {code}: 同時出現在多個市場")
+            locations[code] = market
+    transfers = {}
+    for market, codes in roster.items():
+        for code in codes - reports[market].keys():
+            target = locations.get(code)
+            if target and reports[target][code][0] == names[code]:
+                transfers[code] = target
+    expected = {market: codes - transfers.keys() for market, codes in roster.items()}
+    for code, target in transfers.items():
+        expected[target].add(code)
+    quotes = {}
+    for market, codes in expected.items():
+        quotes.update(validate_quotes(day, market, codes, reports[market]))
+    return quotes, transfers
+
+
+def validate_quotes(day, market, expected, rows):
+    seen = expected.intersection(rows)
+    quotes = {}
+    no_trade = no_close = 0
+    for code in seen:
+        _, volume, close = rows[code]
+        if positive(volume) is None:
+            no_trade += 1
+            continue
+        price = positive(close)
+        if price is None:
+            no_close += 1
+            continue
+        quotes[code] = price
 
     missing = expected - seen
     coverage = len(seen) / len(expected) if expected else 0
@@ -243,6 +272,7 @@ def main(scheduled=False):
         return
 
     histories = {}
+    latest_markets = {}
     with ThreadPoolExecutor(max_workers=5) as pool:
         events = pool.submit(dividends, today, today - dt.timedelta(days=30))
         index_prices = taiex_history(today)
@@ -252,14 +282,19 @@ def main(scheduled=False):
         for day in pending:
             stamp = day.isoformat()
             roster = {market: set() for market in REPORTS}
+            names = {}
             for stock in stocks:
-                if stock["code"] != "TAIEX" and stock["listed"] <= stamp:
-                    roster[stock["market"]].add(stock["code"])
-            reports = {market: pool.submit(daily_quotes, market, day, codes)
-                       for market, codes in roster.items()}
-            for market, report in reports.items():
-                for code, price in report.result().items():
-                    histories.setdefault((market, code), {})[day] = price
+                code = stock["code"]
+                if code != "TAIEX" and stock["listed"] <= stamp < stock.get("delisted", "9999-12-31"):
+                    roster[stock["market"]].add(code)
+                    names[code] = stock["name"]
+            reports = {market: pool.submit(daily_quotes, market, day, names) for market in REPORTS}
+            quotes, transfers = reconcile_reports(
+                day, roster, names, {market: task.result() for market, task in reports.items()})
+            if stamp >= max(completed, default=""):
+                latest_markets = transfers
+            for code, price in quotes.items():
+                histories.setdefault(code, {})[day] = price
             completed.add(stamp)
         event_rows = events.result()
     if today not in index_prices:
@@ -278,10 +313,12 @@ def main(scheduled=False):
     changed = 0
     for stock in stocks:
         code, name, market = stock["code"], stock["name"], stock["market"]
+        if code in latest_markets:
+            stock["market"] = market = latest_markets[code]
         folder = DATA / f"{code}_{name}"
         price_file = folder / "price.csv"
         prices = read_rows(price_file)
-        history = index_prices if code == "TAIEX" else histories.get((market, code), {})
+        history = index_prices if code == "TAIEX" else histories.get(code, {})
         additions = {
             date.isoformat(): (f"{float(close):.2f}",)
             for date, close in history.items()
@@ -307,6 +344,9 @@ def main(scheduled=False):
                 folder.mkdir(exist_ok=True)
                 write_rows(dividend_file, DIVIDEND_HEADER, merged)
 
+    if latest_markets:
+        lines = [json.dumps(stock, ensure_ascii=False) for stock in stocks]
+        (DATA / "stock-list.json").write_text("[\n  " + ",\n  ".join(lines) + "\n]\n", encoding="utf-8")
     (DATA / "latest.json").write_text(
         json.dumps(latest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
     )
